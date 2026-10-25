@@ -36,7 +36,7 @@ Full BDD100K validation set (10,000 images), YOLOP-family protocol. Values are r
 | TwinLiteNet+ | N/A | N/A | 92.9 | N/A | 34.2 |
 | RMT-PPAD | **84.9** | N/A | 92.6 | N/A | N/A |
 | **WATF-Net**, lane threshold 0.5 | 84.2 | 92.3 | 93.1 | 61.8 | **39.1** |
-| **WATF-Net**, lane threshold 0.3 + 2 px | N/A | N/A | N/A | **87.6** | 27.0 |
+| **WATF-Net**, lane threshold 0.3 + 2 px | 84.2 | 92.3 | 93.1 | **87.6** | 27.0 |
 
 - **Lane IoU 39.1** is 4.9 points above the best published value.
 - **Detection** beats YOLOPv2 and all earlier models, but trails RMT-PPAD by 0.7.

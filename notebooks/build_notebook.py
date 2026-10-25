@@ -129,7 +129,7 @@ a = full["ALL"]
 rows = {k: v for k, v in PUBLISHED.items()}
 rows["WATF-Net, lane thr 0.5"] = {"map50": a["vehicle_map50"], "recall": a["vehicle_recall"], "drivable": a["drivable_miou"],
                                   "lane_acc": a["lane_accuracy"], "lane_iou": a["lane_iou"]}
-rows["WATF-Net, lane thr 0.3 +2px"] = {"map50": None, "recall": None, "drivable": None,
+rows["WATF-Net, lane thr 0.3 +2px"] = {"map50": a["vehicle_map50"], "recall": a["vehicle_recall"], "drivable": a["drivable_miou"],
                                        "lane_acc": lane_op["lane_accuracy"], "lane_iou": lane_op["lane_iou"]}
 cmp = pd.DataFrame(rows).T.rename(columns={"map50": "mAP@0.5", "recall": "recall", "drivable": "drivable mIoU",
                                            "lane_acc": "lane acc.", "lane_iou": "lane IoU"}).astype(float)

@@ -198,7 +198,7 @@ def write_tables(res: dict, lane_op: dict, out: Path):
     ours_rows = [
         ("WATF-Net, thr 0.5", {"map50": a["vehicle_map50"], "recall": a["vehicle_recall"], "drivable": a["drivable_miou"],
                                "lane_acc": a["lane_accuracy"], "lane_iou": a["lane_iou"]}),
-        ("WATF-Net, thr 0.3 +2\\,px", {"map50": None, "recall": None, "drivable": None,
+        ("WATF-Net, thr 0.3 +2\\,px", {"map50": a["vehicle_map50"], "recall": a["vehicle_recall"], "drivable": a["drivable_miou"],
                                       "lane_acc": lane_op["lane_accuracy"], "lane_iou": lane_op["lane_iou"]}),
     ]
     cols = ["map50", "recall", "drivable", "lane_acc", "lane_iou"]
