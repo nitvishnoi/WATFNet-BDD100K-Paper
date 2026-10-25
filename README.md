@@ -6,6 +6,14 @@ One network, one camera frame: **vehicle detection, drivable-area segmentation a
 
 Paper: [`paper/watfnet_bdd100k.pdf`](paper/watfnet_bdd100k.pdf) · Notebook: [`notebooks/WATF-Net_reproduce.ipynb`](notebooks/WATF-Net_reproduce.ipynb) · Full demo video: [`assets/demo.mp4`](assets/demo.mp4)
 
+## Why this model matters
+
+WATF-Net is important because it tackles three core perception tasks from a single camera frame: detecting nearby vehicles, estimating the drivable road surface, and identifying lane markings. This is the information a driving system needs in real time to understand the scene and make safe decisions.
+
+The model is also explicitly weather-aware: it predicts weather and time-of-day conditions and uses that conditioning to improve robustness in challenging driving conditions. By combining a strong DINOv2 backbone with a multi-task architecture, it captures both global scene context and dense per-pixel structure, which is especially valuable for segmentation-heavy tasks like lane detection.
+
+Finally, it is designed to be practical and reproducible: the code, checkpoint, evaluation outputs, and notebook are released together, making it a useful benchmark and starting point for future work on multi-task driving perception.
+
 ## Results
 
 Full BDD100K validation set (10,000 images), YOLOP-family protocol. Published numbers are as reported by each paper; "–" means the paper does not report the metric under this protocol.
