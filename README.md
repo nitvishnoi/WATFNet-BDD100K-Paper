@@ -34,11 +34,11 @@ Full BDD100K validation set (10,000 images), YOLOP-family protocol. Values are r
 | A-YOLOM (n) | 78.0 | N/A | 90.5 | N/A | 28.2 |
 | UMT-Net | 79.6 | N/A | **94.1** | N/A | N/A |
 | TwinLiteNet+ | N/A | N/A | 92.9 | N/A | 34.2 |
-| RMT-PPAD | **84.9** | N/A | 92.6 | N/A | N/A |
+| RMT-PPAD | **84.9** | **95.4** | 92.6 | 84.7 | 56.8 |
 | **WATF-Net**, lane threshold 0.5 | 84.2 | 92.3 | 93.1 | 61.8 | **39.1** |
 | **WATF-Net**, lane threshold 0.3 + 2 px | 84.2 | 92.3 | 93.1 | **87.6** | 27.0 |
 
-- **Lane IoU 39.1** is 4.9 points above the best published value.
+- **RMT-PPAD reports higher lane IoU (56.8) and lane accuracy (84.7)** under the same YOLOP-family protocol, while WATF-Net is strongest at the YOLOPv2-style accuracy operating point with 87.6 accuracy.
 - **Detection** beats YOLOPv2 and all earlier models, but trails RMT-PPAD by 0.7.
 - **Drivable area** is level with YOLOPv2 (−0.1) and 1.0 below UMT-Net.
 - **Lane accuracy and IoU trade off** through the binarization threshold. At YOLOPv2's operating point we report 87.6 accuracy (vs 87.3) at 27.0 IoU (vs 27.2).

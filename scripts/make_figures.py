@@ -34,7 +34,7 @@ ACCENT = "#2a78d6"
 NEUTRAL = "#b9b6ad"
 
 # Self-reported numbers from each paper (YOLOP-family protocol on BDD100K val); None = not reported
-# under this protocol. RMT-PPAD's lane numbers use a different lane protocol and are excluded.
+# under this protocol. RMT-PPAD's lane metrics are included from its arXiv abstract and paper.
 PUBLISHED = {
     "YOLOP":         {"map50": 76.5, "recall": 89.2, "drivable": 91.5, "lane_acc": 70.5, "lane_iou": 26.2},
     "HybridNets":    {"map50": 77.3, "recall": 92.8, "drivable": 90.5, "lane_acc": 85.4, "lane_iou": 31.6},
@@ -43,7 +43,7 @@ PUBLISHED = {
     "A-YOLOM (n)":   {"map50": 78.0, "recall": None, "drivable": 90.5, "lane_acc": None, "lane_iou": 28.2},
     "UMT-Net":       {"map50": 79.6, "recall": None, "drivable": 94.1, "lane_acc": None, "lane_iou": None},
     "TwinLiteNet+":  {"map50": None, "recall": None, "drivable": 92.9, "lane_acc": None, "lane_iou": 34.2},
-    "RMT-PPAD":      {"map50": 84.9, "recall": None, "drivable": 92.6, "lane_acc": None, "lane_iou": None},
+    "RMT-PPAD":      {"map50": 84.9, "recall": 95.4, "drivable": 92.6, "lane_acc": 84.7, "lane_iou": 56.8},
 }
 
 # Development path of the released model (full 10k val, YOLOP-family protocol). Detection with
