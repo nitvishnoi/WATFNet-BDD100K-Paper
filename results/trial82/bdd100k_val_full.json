@@ -1,0 +1,173 @@
+{
+  "checkpoint": "checkpoints/watfnet_trial82.pth",
+  "img_size": 1120,
+  "args": {
+    "checkpoint": "checkpoints/watfnet_trial82.pth",
+    "data_root": "data/bdd100k",
+    "img_size": null,
+    "ms_sizes": [],
+    "max_val_samples": null,
+    "batch_size": 8,
+    "det_mode": "vehicle",
+    "det_tta": [],
+    "nms": 0.5,
+    "driv_rule": "binary",
+    "driv_ms": [],
+    "lane_thresh": 0.5,
+    "lane_dilate": 0,
+    "drivable_gt": "official",
+    "drivable_map_root": "data/bdd100k/drivable_maps/labels/val",
+    "group_by": [
+      "weather",
+      "timeofday"
+    ],
+    "json_out": "results/trial82/bdd100k_val_full.json",
+    "device": "cuda"
+  },
+  "results": {
+    "ALL": {
+      "n_images": 10000,
+      "n_gt_vehicles": 108399,
+      "vehicle_map50": 84.19513882459478,
+      "vehicle_recall": 92.2850046792149,
+      "drivable_miou": 93.12987677477422,
+      "lane_accuracy": 61.77941871452234,
+      "lane_iou": 39.14654522984986,
+      "drivable_direct": 84.84870813956472,
+      "drivable_alternative": 73.634158878449,
+      "drivable_3class_mean": 79.24143350900685
+    },
+    "weather:overcast": {
+      "n_images": 1239,
+      "n_gt_vehicles": 15300,
+      "vehicle_map50": 87.19001164189208,
+      "vehicle_recall": 93.37254901960785,
+      "drivable_miou": 94.14006287494928,
+      "lane_accuracy": 65.16161832868208,
+      "lane_iou": 41.81520269743017,
+      "drivable_direct": 85.64421366629743,
+      "drivable_alternative": 76.80796799920219,
+      "drivable_3class_mean": 81.2260908327498
+    },
+    "timeofday:daytime": {
+      "n_images": 5258,
+      "n_gt_vehicles": 62143,
+      "vehicle_map50": 86.62335242878673,
+      "vehicle_recall": 93.07085628666485,
+      "drivable_miou": 93.53123781506997,
+      "lane_accuracy": 63.57041504119339,
+      "lane_iou": 40.89075471531661,
+      "drivable_direct": 85.26645168838594,
+      "drivable_alternative": 73.96807260994733,
+      "drivable_3class_mean": 79.61726214916663
+    },
+    "weather:clear": {
+      "n_images": 5346,
+      "n_gt_vehicles": 56102,
+      "vehicle_map50": 82.51559867367871,
+      "vehicle_recall": 91.67231114755268,
+      "drivable_miou": 93.12752595523708,
+      "lane_accuracy": 61.2585646730551,
+      "lane_iou": 38.445841884191545,
+      "drivable_direct": 85.43294473446778,
+      "drivable_alternative": 74.65871789737089,
+      "drivable_3class_mean": 80.04583131591933
+    },
+    "timeofday:night": {
+      "n_images": 3929,
+      "n_gt_vehicles": 36996,
+      "vehicle_map50": 79.44261479160068,
+      "vehicle_recall": 90.83684722672722,
+      "drivable_miou": 92.60267408064995,
+      "lane_accuracy": 59.09384563795423,
+      "lane_iou": 36.649120041751246,
+      "drivable_direct": 84.30675554403312,
+      "drivable_alternative": 72.79855148307416,
+      "drivable_3class_mean": 78.55265351355364
+    },
+    "weather:undefined": {
+      "n_images": 1157,
+      "n_gt_vehicles": 12264,
+      "vehicle_map50": 86.92474851888336,
+      "vehicle_recall": 93.03671087917596,
+      "drivable_miou": 93.67515572233081,
+      "lane_accuracy": 63.116521944941645,
+      "lane_iou": 40.60229616312517,
+      "drivable_direct": 86.36097588456802,
+      "drivable_alternative": 74.91113247644677,
+      "drivable_3class_mean": 80.63605418050739
+    },
+    "weather:rainy": {
+      "n_images": 738,
+      "n_gt_vehicles": 7461,
+      "vehicle_map50": 83.5905510285025,
+      "vehicle_recall": 92.10561586918644,
+      "drivable_miou": 91.08080624299795,
+      "lane_accuracy": 57.36905917357476,
+      "lane_iou": 36.22032025395295,
+      "drivable_direct": 80.23801955076756,
+      "drivable_alternative": 64.91803055777294,
+      "drivable_3class_mean": 72.57802505427024
+    },
+    "timeofday:dawn/dusk": {
+      "n_images": 778,
+      "n_gt_vehicles": 9093,
+      "vehicle_map50": 85.46757038454186,
+      "vehicle_recall": 92.80765423952491,
+      "drivable_miou": 93.27535278628083,
+      "lane_accuracy": 62.681460186110336,
+      "lane_iou": 39.832837863735804,
+      "drivable_direct": 85.0773546673666,
+      "drivable_alternative": 75.35796721354434,
+      "drivable_3class_mean": 80.21766094045549
+    },
+    "weather:snowy": {
+      "n_images": 769,
+      "n_gt_vehicles": 8000,
+      "vehicle_map50": 84.07189984137999,
+      "vehicle_recall": 92.7875,
+      "drivable_miou": 92.11490222788768,
+      "lane_accuracy": 57.13217775251918,
+      "lane_iou": 36.742590163252295,
+      "drivable_direct": 81.88357888735244,
+      "drivable_alternative": 63.650624981459345,
+      "drivable_3class_mean": 72.7671019344059
+    },
+    "weather:partly cloudy": {
+      "n_images": 738,
+      "n_gt_vehicles": 9129,
+      "vehicle_map50": 86.11826613215953,
+      "vehicle_recall": 93.00032862306934,
+      "drivable_miou": 93.46472699325281,
+      "lane_accuracy": 63.87737702240945,
+      "lane_iou": 41.26191278578957,
+      "drivable_direct": 84.6461486623157,
+      "drivable_alternative": 72.41579744761579,
+      "drivable_3class_mean": 78.53097305496574
+    },
+    "timeofday:undefined": {
+      "n_images": 35,
+      "n_gt_vehicles": 167,
+      "vehicle_map50": 85.56746102343187,
+      "vehicle_recall": 92.21556886227546,
+      "drivable_miou": 90.15334902017385,
+      "lane_accuracy": 56.408397268358485,
+      "lane_iou": 35.89223638470452,
+      "drivable_direct": 81.36263209118039,
+      "drivable_alternative": 84.85289287222561,
+      "drivable_3class_mean": 83.10776248170299
+    },
+    "weather:foggy": {
+      "n_images": 13,
+      "n_gt_vehicles": 143,
+      "vehicle_map50": 77.1537177731741,
+      "vehicle_recall": 87.41258741258741,
+      "drivable_miou": 92.20430387250309,
+      "lane_accuracy": 50.02591632728619,
+      "lane_iou": 28.767910749643384,
+      "drivable_direct": 75.76133329716701,
+      "drivable_alternative": 54.78980754757553,
+      "drivable_3class_mean": 65.27557042237126
+    }
+  }
+}

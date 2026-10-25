@@ -1,0 +1,16 @@
+# Versions the released results were produced with (Python 3.12, CUDA 13.0).
+# Install the PyTorch/torchvision wheels matching your CUDA first: https://pytorch.org/get-started
+torch==2.11.0
+torchvision==0.26.0
+transformers==5.6.2
+opencv-python-headless==4.13.0.92
+numpy==2.4.4
+scipy==1.17.1
+scikit-learn==1.8.0
+Pillow==12.2.0
+tqdm==4.67.3
+# notebook, figures and demo video
+matplotlib==3.10.9
+pandas==3.0.2
+imageio[ffmpeg]==2.37.3
+jupyter

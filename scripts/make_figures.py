@@ -1,0 +1,256 @@
+"""
+Builds every figure used by the paper and the notebook from the evaluation outputs, so the two
+can never disagree:
+
+  paper/figures/fig_comparison.pdf   WATF-Net vs published BDD100K multi-task models (3 metrics)
+  paper/figures/fig_resolution.pdf   development path: metrics vs input resolution
+  paper/figures/fig_conditions.pdf   per-weather and per-time-of-day results (needs the eval JSON)
+  paper/figures/fig_qualitative.jpg  predictions on validation images from six conditions (needs GPU)
+
+Usage:
+    python scripts/make_figures.py --results results/trial82/bdd100k_val_full.json \\
+        --checkpoint checkpoints/watfnet_trial82.pth
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+# Colours: reference data-viz palette, light mode. One accent for WATF-Net, recessive neutral for
+# everything else -- emphasis, not identity; every bar is also named on its axis.
+SURFACE = "#fcfcfb"
+INK = "#0b0b0b"
+INK_2 = "#52514e"
+GRID = "#e4e2dc"
+ACCENT = "#2a78d6"
+NEUTRAL = "#b9b6ad"
+
+# Self-reported numbers from each paper (YOLOP-family protocol on BDD100K val); None = not reported
+# under this protocol. RMT-PPAD's lane numbers use a different lane protocol and are excluded.
+PUBLISHED = {
+    "YOLOP":         {"map50": 76.5, "recall": 89.2, "drivable": 91.5, "lane_acc": 70.5, "lane_iou": 26.2},
+    "HybridNets":    {"map50": 77.3, "recall": 92.8, "drivable": 90.5, "lane_acc": 85.4, "lane_iou": 31.6},
+    "YOLOPv2":       {"map50": 83.4, "recall": 91.1, "drivable": 93.2, "lane_acc": 87.3, "lane_iou": 27.2},
+    "TwinLiteNet":   {"map50": None, "recall": None, "drivable": 91.3, "lane_acc": None, "lane_iou": 31.1},
+    "A-YOLOM (n)":   {"map50": 78.0, "recall": None, "drivable": 90.5, "lane_acc": None, "lane_iou": 28.2},
+    "UMT-Net":       {"map50": 79.6, "recall": None, "drivable": 94.1, "lane_acc": None, "lane_iou": None},
+    "TwinLiteNet+":  {"map50": None, "recall": None, "drivable": 92.9, "lane_acc": None, "lane_iou": 34.2},
+    "RMT-PPAD":      {"map50": 84.9, "recall": None, "drivable": 92.6, "lane_acc": None, "lane_iou": None},
+}
+
+# Development path of the released model (full 10k val, YOLOP-family protocol). Detection with
+# NMS 0.6 before Trial 71 and 0.5 after; drivable vs polygon-rasterised labels before Trial 69 and
+# the official maps after -- the paper's Table III states both changes.
+DEV_PATH = [  # (input, label, map50, drivable, lane_iou)
+    (672, "T52", 78.9, 91.4, 38.1),
+    (784, "T66", 80.9, 91.7, 39.4),
+    (896, "T70", 83.3, 93.0, 39.6),
+    (1008, "T73", 83.9, 92.9, 39.2),
+    (1120, "T82", 84.2, 93.1, 39.1),
+]
+
+
+def style(ax):
+    ax.set_facecolor(SURFACE)
+    for s in ("top", "right", "left"):
+        ax.spines[s].set_visible(False)
+    ax.spines["bottom"].set_color(GRID)
+    ax.tick_params(colors=INK_2, labelsize=8, length=0)
+    ax.grid(axis="x", color=GRID, linewidth=0.6)
+    ax.set_axisbelow(True)
+
+
+def fig_comparison(ours: dict, out: Path):
+    metrics = [("map50", "Vehicle mAP@0.5"), ("drivable", "Drivable-area mIoU"), ("lane_iou", "Lane-line IoU")]
+    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.6), facecolor=SURFACE)
+    for ax, (k, title) in zip(axes, metrics):
+        rows = [(n, v[k]) for n, v in PUBLISHED.items() if v[k] is not None] + [("WATF-Net (ours)", ours[k])]
+        rows.sort(key=lambda r: r[1])
+        names, vals = zip(*rows)
+        colors = [ACCENT if n.startswith("WATF") else NEUTRAL for n in names]
+        y = np.arange(len(rows))
+        lo = min(vals) - 3
+        ax.set_xlim(lo, max(vals) + 2.2)
+        # dot plot: values sit within a few points, so bars on a cut baseline would exaggerate gaps
+        ax.hlines(y, lo, vals, color=GRID, linewidth=0.8)
+        ax.scatter(vals, y, s=[64 if n.startswith("WATF") else 40 for n in names], c=colors,
+                   edgecolors=SURFACE, linewidths=1.5, zorder=3)
+        ax.set_yticks(y, names, fontsize=7.5, color=INK)
+        for yi, v, n in zip(y, vals, names):
+            ax.text(v + 0.45, yi, f"{v:.1f}", va="center", fontsize=7,
+                    color=INK if n.startswith("WATF") else INK_2,
+                    fontweight="bold" if n.startswith("WATF") else "normal")
+        ax.set_title(title, fontsize=9, color=INK, loc="left")
+        style(ax)
+    fig.tight_layout(w_pad=1.2)
+    fig.savefig(out, facecolor=SURFACE, dpi=200)
+    plt.close(fig)
+
+
+def fig_resolution(out: Path):
+    res = [r[0] for r in DEV_PATH]
+    panels = [(2, "Vehicle mAP@0.5"), (3, "Drivable-area mIoU"), (4, "Lane-line IoU")]
+    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.2), facecolor=SURFACE)
+    for ax, (i, title) in zip(axes, panels):
+        vals = [r[i] for r in DEV_PATH]
+        ax.plot(res, vals, color=ACCENT, linewidth=2, marker="o", markersize=5,
+                markeredgecolor=SURFACE, markeredgewidth=1.5)
+        for x, v, r in zip(res, vals, DEV_PATH):
+            if r[1] in ("T52", "T82"):
+                ax.annotate(f"{v:.1f}", (x, v), textcoords="offset points", xytext=(0, 7),
+                            ha="center", fontsize=7, color=INK)
+        ax.set_xticks(res, [str(r) for r in res], fontsize=7)
+        ax.set_title(title, fontsize=9, color=INK, loc="left")
+        ax.set_xlabel("input size (px)", fontsize=7.5, color=INK_2)
+        pad = (max(vals) - min(vals)) * 0.35 + 0.3
+        ax.set_ylim(min(vals) - pad, max(vals) + pad)
+        style(ax)
+        ax.grid(axis="y", color=GRID, linewidth=0.6)
+        ax.grid(axis="x", visible=False)
+    fig.tight_layout(w_pad=1.2)
+    fig.savefig(out, facecolor=SURFACE, dpi=200)
+    plt.close(fig)
+
+
+def fig_conditions(results: dict, out: Path):
+    groups = [("weather", "Weather"), ("timeofday", "Time of day")]
+    metrics = [("vehicle_map50", "mAP@0.5"), ("drivable_miou", "Drivable mIoU"), ("lane_iou", "Lane IoU")]
+    fig, axes = plt.subplots(2, 3, figsize=(7.2, 4.1), facecolor=SURFACE,
+                             gridspec_kw={"height_ratios": [6, 3]})
+    for gi, (g, gname) in enumerate(groups):
+        rows = [(k.split(":", 1)[1], v) for k, v in results.items()
+                if k.startswith(g + ":") and not k.endswith("undefined")]
+        rows.sort(key=lambda kv: kv[1]["n_images"])
+        labels = [f"{k}  (n={v['n_images']:,})" for k, v in rows]
+        for mi, (m, mname) in enumerate(metrics):
+            ax = axes[gi, mi]
+            vals = [v[m] for _, v in rows]
+            overall = results["ALL"][m]
+            y = np.arange(len(rows))
+            lo = min(vals + [overall]) - 4
+            ax.set_xlim(lo, max(vals + [overall]) + 3)
+            ax.axvline(overall, color=INK_2, linewidth=1, linestyle=(0, (3, 2)))
+            ax.hlines(y, lo, vals, color=GRID, linewidth=0.8)
+            ax.scatter(vals, y, s=46, c=ACCENT, edgecolors=SURFACE, linewidths=1.5, zorder=3)
+            ax.set_yticks(y, labels if mi == 0 else [""] * len(rows), fontsize=7.5, color=INK)
+            for yi, v in zip(y, vals):
+                ax.text(v + 0.5, yi, f"{v:.1f}", va="center", fontsize=7, color=INK_2)
+            if gi == 0:
+                ax.set_title(mname, fontsize=9, color=INK, loc="left")
+            style(ax)
+        axes[gi, 0].set_ylabel(gname, fontsize=8.5, color=INK)
+    fig.text(0.99, 0.005, "dashed line = all 10,000 validation images", ha="right", fontsize=7, color=INK_2)
+    fig.tight_layout(h_pad=1.0, w_pad=1.0, rect=(0, 0.02, 1, 1))
+    fig.savefig(out, facecolor=SURFACE, dpi=200)
+    plt.close(fig)
+
+
+def pick_condition_images(data_root: Path, n_scan: int = 4000):
+    """First validation image (sorted by name) for each showcase condition."""
+    want = [("clear", "daytime", "Clear day"), ("rainy", None, "Rain"), ("snowy", None, "Snow"),
+            ("foggy", None, "Fog"), (None, "night", "Night"), (None, "dawn/dusk", "Dawn / dusk")]
+    labels = sorted((data_root / "labels" / "100k" / "val").glob("*.json"))[:n_scan]
+    picks = {}
+    for lf in labels:
+        a = json.loads(lf.read_text()).get("attributes", {})
+        for w, t, name in want:
+            if name in picks:
+                continue
+            if (w is None or a.get("weather") == w) and (t is None or a.get("timeofday") == t):
+                picks[name] = data_root / "images_100k" / "100k" / "val" / f"{lf.stem}.jpg"
+    return [(name, picks[name]) for _, _, name in want if name in picks]
+
+
+def fig_qualitative(checkpoint: str, data_root: Path, out: Path):
+    import cv2
+    from analysis.visualize import load_model, predict, draw, legend_bar
+    model, _ = load_model(checkpoint)
+    tiles = []
+    for name, path in pick_condition_images(data_root):
+        rgb = cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB)
+        tiles.append(cv2.resize(draw(rgb, predict(model, rgb), title=name, show_latency=False), (960, 540), interpolation=cv2.INTER_AREA))
+    while len(tiles) % 3:
+        tiles.append(np.zeros_like(tiles[0]))
+    rows = [np.hstack(tiles[i:i + 3]) for i in range(0, len(tiles), 3)]
+    grid = np.vstack(rows + [legend_bar(rows[0].shape[1])])
+    cv2.imwrite(str(out), cv2.cvtColor(grid, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
+
+
+def _fmt(v, best=False):
+    if v is None:
+        return "--"
+    return f"\\textbf{{{v:.1f}}}" if best else f"{v:.1f}"
+
+
+def write_tables(res: dict, lane_op: dict, out: Path):
+    """tab_main.tex (published comparison) and tab_conditions.tex (per weather / time of day)."""
+    a = res["ALL"]
+    # lane accuracy/IoU trade off through the binarization threshold, so each operating point is its
+    # own row rather than mixing the two in one
+    ours_rows = [
+        ("WATF-Net, thr 0.5", {"map50": a["vehicle_map50"], "recall": a["vehicle_recall"], "drivable": a["drivable_miou"],
+                               "lane_acc": a["lane_accuracy"], "lane_iou": a["lane_iou"]}),
+        ("WATF-Net, thr 0.3 +2\\,px", {"map50": None, "recall": None, "drivable": None,
+                                      "lane_acc": lane_op["lane_accuracy"], "lane_iou": lane_op["lane_iou"]}),
+    ]
+    cols = ["map50", "recall", "drivable", "lane_acc", "lane_iou"]
+    best = {c: max([v[c] for v in PUBLISHED.values() if v[c] is not None]
+                   + [r[c] for _, r in ours_rows if r[c] is not None]) for c in cols}
+    lines = []
+    for name, v in PUBLISHED.items():
+        lines.append(f"{name} & " + " & ".join(_fmt(v[c], v[c] == best[c]) for c in cols) + r" \\")
+    lines.append(r"\midrule")
+    for name, r in ours_rows:
+        lines.append(f"{name} & " + " & ".join(_fmt(r[c], r[c] is not None and r[c] == best[c]) for c in cols) + r" \\")
+    (out / "tab_main.tex").write_text("\n".join(lines) + "\n")
+
+    rows = []
+    for g, gname in (("weather", "Weather"), ("timeofday", "Time of day")):
+        items = sorted([(k.split(":", 1)[1], v) for k, v in res.items()
+                        if k.startswith(g + ":") and not k.endswith("undefined")], key=lambda kv: -kv[1]["n_images"])
+        rows.append(rf"\multicolumn{{7}}{{l}}{{\emph{{{gname}}}}} \\")
+        for k, v in items:
+            rows.append(f"\\quad {k} & {v['n_images']:,} & {v['vehicle_map50']:.1f} & {v['vehicle_recall']:.1f} & "
+                        f"{v['drivable_miou']:.1f} & {v['lane_iou']:.1f} & {v['drivable_3class_mean']:.1f} \\\\")
+    rows.append(r"\midrule")
+    rows.append(f"All & {a['n_images']:,} & {a['vehicle_map50']:.1f} & {a['vehicle_recall']:.1f} & "
+                f"{a['drivable_miou']:.1f} & {a['lane_iou']:.1f} & {a['drivable_3class_mean']:.1f} \\\\")
+    (out / "tab_conditions.tex").write_text("\n".join(rows) + "\n")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--results", default="results/trial82/bdd100k_val_full.json")
+    ap.add_argument("--results_lane_op", default="results/trial82/bdd100k_val_full_lane_t03_d2.json",
+                    help="Same eval with --lane_thresh 0.3 --lane_dilate 2 (YOLOPv2's accuracy operating point).")
+    ap.add_argument("--checkpoint", default="checkpoints/watfnet_trial82.pth")
+    ap.add_argument("--data_root", default="data/bdd100k")
+    ap.add_argument("--out_dir", default="paper/figures")
+    ap.add_argument("--skip_qualitative", action="store_true")
+    args = ap.parse_args()
+    out = ROOT / args.out_dir
+    out.mkdir(parents=True, exist_ok=True)
+
+    res = json.loads((ROOT / args.results).read_text())["results"]
+    a = res["ALL"]
+    ours = {"map50": a["vehicle_map50"], "drivable": a["drivable_miou"], "lane_iou": a["lane_iou"]}
+    fig_comparison(ours, out / "fig_comparison.pdf")
+    fig_resolution(out / "fig_resolution.pdf")
+    fig_conditions(res, out / "fig_conditions.pdf")
+    lane_op = json.loads((ROOT / args.results_lane_op).read_text())["results"]["ALL"]
+    write_tables(res, lane_op, out)
+    if not args.skip_qualitative:
+        fig_qualitative(str(ROOT / args.checkpoint), ROOT / args.data_root, out / "fig_qualitative.jpg")
+    print(f"figures written to {out}")
+
+
+if __name__ == "__main__":
+    main()

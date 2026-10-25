@@ -1,0 +1,33 @@
+checkpoints/trial82_drivhead_on81/epoch1.pth  backbone=dinov2_base  GPU=NVIDIA GeForce RTX 4090 Laptop GPU
+
+== 1120x1120  (99.3M params)
+  forward fp32           mean   275.5 ms  p50   275.6  p95   277.5  ->    3.6 FPS
+  forward fp16           mean    71.9 ms  p50    71.9  p95    73.2  ->   13.9 FPS
+  forward bf16           mean    71.5 ms  p50    71.5  p95    72.5  ->   14.0 FPS
+  fp16 + det decode/NMS  mean    72.8 ms  p50    72.7  p95    73.9  ->   13.7 FPS
+  lane clustering (CPU)  mean   241.8 ms  p50   237.3  p95   263.0  ->    4.1 FPS  [14 lanes, 33031 lane px]
+  peak GPU memory        975 MiB
+
+== 896x896  (99.3M params)
+  forward fp32           mean   146.7 ms  p50   146.6  p95   148.2  ->    6.8 FPS
+  forward fp16           mean    43.0 ms  p50    43.0  p95    43.9  ->   23.3 FPS
+  forward bf16           mean    42.4 ms  p50    42.3  p95    43.1  ->   23.6 FPS
+  fp16 + det decode/NMS  mean    43.3 ms  p50    43.3  p95    44.4  ->   23.1 FPS
+  lane clustering (CPU)  mean   194.9 ms  p50   194.4  p95   210.2  ->    5.1 FPS  [15 lanes, 21079 lane px]
+  peak GPU memory        895 MiB
+
+== 672x672  (99.3M params)
+  forward fp32           mean    67.8 ms  p50    67.8  p95    69.4  ->   14.7 FPS
+  forward fp16           mean    24.9 ms  p50    24.9  p95    25.6  ->   40.2 FPS
+  forward bf16           mean    24.7 ms  p50    24.7  p95    25.4  ->   40.5 FPS
+  fp16 + det decode/NMS  mean    25.1 ms  p50    25.0  p95    25.9  ->   39.8 FPS
+  lane clustering (CPU)  mean   190.2 ms  p50   193.8  p95   207.2  ->    5.3 FPS  [14 lanes, 13224 lane px]
+  peak GPU memory        764 MiB
+
+== 518x518  (99.3M params)
+  forward fp32           mean    35.4 ms  p50    35.4  p95    36.9  ->   28.2 FPS
+  forward fp16           mean    13.9 ms  p50    13.9  p95    14.1  ->   72.0 FPS
+  forward bf16           mean    13.8 ms  p50    13.8  p95    14.1  ->   72.5 FPS
+  fp16 + det decode/NMS  mean    14.2 ms  p50    14.2  p95    14.4  ->   70.5 FPS
+  lane clustering (CPU)  mean   182.4 ms  p50   181.2  p95   200.0  ->    5.5 FPS  [12 lanes, 8448 lane px]
+  peak GPU memory        704 MiB

@@ -1,0 +1,38 @@
+{
+  "checkpoint": "checkpoints/watfnet_trial82.pth",
+  "img_size": 1120,
+  "args": {
+    "checkpoint": "checkpoints/watfnet_trial82.pth",
+    "data_root": "data/bdd100k",
+    "img_size": null,
+    "ms_sizes": [],
+    "max_val_samples": null,
+    "batch_size": 8,
+    "det_mode": "vehicle",
+    "det_tta": [],
+    "nms": 0.5,
+    "driv_rule": "binary",
+    "driv_ms": [],
+    "lane_thresh": 0.3,
+    "lane_dilate": 2,
+    "drivable_gt": "official",
+    "drivable_map_root": "data/bdd100k/drivable_maps/labels/val",
+    "group_by": [],
+    "json_out": "results/trial82/bdd100k_val_full_lane_t03_d2.json",
+    "device": "cuda"
+  },
+  "results": {
+    "ALL": {
+      "n_images": 10000,
+      "n_gt_vehicles": 108399,
+      "vehicle_map50": 84.19513882459478,
+      "vehicle_recall": 92.2850046792149,
+      "drivable_miou": 93.12987677477422,
+      "lane_accuracy": 87.60079162552121,
+      "lane_iou": 26.958895524987415,
+      "drivable_direct": 84.84870813956472,
+      "drivable_alternative": 73.634158878449,
+      "drivable_3class_mean": 79.24143350900685
+    }
+  }
+}

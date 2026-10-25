@@ -1,0 +1,12 @@
+data/
+checkpoints/
+logs/
+predictions/
+*.pth
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+paper/*.aux
+paper/*.log
+paper/*.out
