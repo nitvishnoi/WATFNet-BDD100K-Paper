@@ -1,12 +1,36 @@
+# Data and model artifacts
 data/
 checkpoints/
 logs/
 predictions/
 *.pth
+*.ckpt
+*.pt
+
+# Python caches and virtual environments
 __pycache__/
-*.pyc
+*.py[cod]
 .venv/
+venv/
+.env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Jupyter and editor files
 .ipynb_checkpoints/
+*.ipynb_checkpoints/
+.vscode/
+.DS_Store
+
+# LaTeX build artifacts
 paper/*.aux
 paper/*.log
 paper/*.out
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.synctex.gz
+
+# Miscellaneous
+*.tmp
+*.swp

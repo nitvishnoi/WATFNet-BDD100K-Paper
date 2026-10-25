@@ -1,5 +1,12 @@
 # WATF-Net: weather-aware multi-task driving perception on BDD100K
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Paper](https://img.shields.io/badge/Paper-PDF-blue.svg)](paper/watfnet_bdd100k.pdf)
+[![Notebook](https://img.shields.io/badge/Notebook-Jupyter-orange.svg)](notebooks/WATF-Net_reproduce.ipynb)
+[![BDD100K](https://img.shields.io/badge/Dataset-BDD100K-red.svg)](https://bdd-data.berkeley.edu)
+
+A weather-aware multi-task driving perception model for vehicle detection, drivable-area segmentation, and lane-line understanding from a single camera frame.
+
 One network, one camera frame: **vehicle detection, drivable-area segmentation and lane-line segmentation**, with a DINOv2 backbone modulated by the model's own weather and time-of-day estimate.
 
 <p align="center"><img src="assets/demo.gif" width="860" alt="WATF-Net predictions on driving video: drivable area in green and blue, lane lines in yellow, vehicle boxes, and the predicted weather and time of day"></p>
