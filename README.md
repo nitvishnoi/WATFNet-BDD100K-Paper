@@ -23,20 +23,20 @@ Finally, it is designed to be practical and reproducible: the code, checkpoint, 
 
 ## Results
 
-Full BDD100K validation set (10,000 images), YOLOP-family protocol. Published numbers are as reported by each paper; "–" means the paper does not report the metric under this protocol.
+Full BDD100K validation set (10,000 images), YOLOP-family protocol. Values are reported only when the original paper provides them; otherwise the table shows N/A.
 
 | Method | Vehicle mAP@0.5 | Recall | Drivable mIoU | Lane accuracy | Lane IoU |
-|---|---|---|---|---|---|
+|---|---:|---:|---:|---:|---:|
 | YOLOP | 76.5 | 89.2 | 91.5 | 70.5 | 26.2 |
 | HybridNets | 77.3 | **92.8** | 90.5 | 85.4 | 31.6 |
 | YOLOPv2 | 83.4 | 91.1 | 93.2 | 87.3 | 27.2 |
-| TwinLiteNet | – | – | 91.3 | – | 31.1 |
-| A-YOLOM (n) | 78.0 | – | 90.5 | – | 28.2 |
-| UMT-Net | 79.6 | – | **94.1** | – | – |
-| TwinLiteNet+ | – | – | 92.9 | – | 34.2 |
-| RMT-PPAD | **84.9** | – | 92.6 | – | – |
+| TwinLiteNet | N/A | N/A | 91.3 | N/A | 31.1 |
+| A-YOLOM (n) | 78.0 | N/A | 90.5 | N/A | 28.2 |
+| UMT-Net | 79.6 | N/A | **94.1** | N/A | N/A |
+| TwinLiteNet+ | N/A | N/A | 92.9 | N/A | 34.2 |
+| RMT-PPAD | **84.9** | N/A | 92.6 | N/A | N/A |
 | **WATF-Net**, lane threshold 0.5 | 84.2 | 92.3 | 93.1 | 61.8 | **39.1** |
-| **WATF-Net**, lane threshold 0.3 + 2 px | – | – | – | **87.6** | 27.0 |
+| **WATF-Net**, lane threshold 0.3 + 2 px | N/A | N/A | N/A | **87.6** | 27.0 |
 
 - **Lane IoU 39.1** is 4.9 points above the best published value.
 - **Detection** beats YOLOPv2 and all earlier models, but trails RMT-PPAD by 0.7.
@@ -49,8 +49,8 @@ Results per weather and time of day, inference speed, and the full list of what 
 ### Honest limitations
 
 - **Validation-set selection.** BDD100K has no public test labels for these tasks. Checkpoints and the NMS threshold were selected on the first 2,000 validation images.
-- **Cross-dataset transfer.** Zero-shot on official CULane the model scores 14.2 F1, and on TuSimple 1.1% accuracy. BDD100K annotates both edges of every marking (plus crosswalks and curbs), so the model predicts ~11 "lanes" per image where CULane and TuSimple expect 3–5.
-- **Speed.** The network runs at 13.9 FPS (fp16, 1120 px) on an RTX 4090 Laptop GPU. Lane-instance clustering on the CPU caps end-to-end speed at ~3–5 FPS. The binary lane mask used in the demo needs no clustering.
+- **Cross-dataset transfer.** Zero-shot on official CULane the model scores 14.2 F1, and on TuSimple 1.1% accuracy. BDD100K annotates both edges of every marking (plus crosswalks and curbs), so the model predicts ~11 "lanes" per image where CULane and TuSimple expect 3 to 5.
+- **Speed.** The network runs at 13.9 FPS (fp16, 1120 px) on an RTX 4090 Laptop GPU. Lane-instance clustering on the CPU caps end-to-end speed at about 3 to 5 FPS. The binary lane mask used in the demo needs no clustering.
 
 ## Quick start
 
