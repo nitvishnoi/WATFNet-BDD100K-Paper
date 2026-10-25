@@ -36,14 +36,14 @@ NEUTRAL = "#b9b6ad"
 # Self-reported numbers from each paper (YOLOP-family protocol on BDD100K val); None = not reported
 # under this protocol. RMT-PPAD's lane metrics are included from its arXiv abstract and paper.
 PUBLISHED = {
-    "YOLOP":         {"map50": 76.5, "recall": 89.2, "drivable": 91.5, "lane_acc": 70.5, "lane_iou": 26.2},
-    "HybridNets":    {"map50": 77.3, "recall": 92.8, "drivable": 90.5, "lane_acc": 85.4, "lane_iou": 31.6},
-    "YOLOPv2":       {"map50": 83.4, "recall": 91.1, "drivable": 93.2, "lane_acc": 87.3, "lane_iou": 27.2},
-    "TwinLiteNet":   {"map50": None, "recall": None, "drivable": 91.3, "lane_acc": None, "lane_iou": 31.1},
-    "A-YOLOM (n)":   {"map50": 78.0, "recall": None, "drivable": 90.5, "lane_acc": None, "lane_iou": 28.2},
-    "UMT-Net":       {"map50": 79.6, "recall": None, "drivable": 94.1, "lane_acc": None, "lane_iou": None},
-    "TwinLiteNet+":  {"map50": None, "recall": None, "drivable": 92.9, "lane_acc": None, "lane_iou": 34.2},
-    "RMT-PPAD":      {"map50": 84.9, "recall": 95.4, "drivable": 92.6, "lane_acc": 84.7, "lane_iou": 56.8},
+    "YOLOP":         {"pub": "Aug 2021", "map50": 76.5, "recall": 89.2, "drivable": 91.5, "lane_acc": 70.5, "lane_iou": 26.2},
+    "HybridNets":    {"pub": "Mar 2022", "map50": 77.3, "recall": 92.8, "drivable": 90.5, "lane_acc": 85.4, "lane_iou": 31.6},
+    "YOLOPv2":       {"pub": "Aug 2022", "map50": 83.4, "recall": 91.1, "drivable": 93.2, "lane_acc": 87.3, "lane_iou": 27.2},
+    "TwinLiteNet":   {"pub": "Jul 2023", "map50": None, "recall": None, "drivable": 91.3, "lane_acc": None, "lane_iou": 31.1},
+    "A-YOLOM (n)":   {"pub": "Oct 2023", "map50": 78.0, "recall": None, "drivable": 90.5, "lane_acc": None, "lane_iou": 28.2},
+    "UMT-Net":       {"pub": "Dec 2024", "map50": 79.6, "recall": None, "drivable": 94.1, "lane_acc": None, "lane_iou": None},
+    "TwinLiteNet+":  {"pub": "Mar 2024", "map50": None, "recall": None, "drivable": 92.9, "lane_acc": None, "lane_iou": 34.2},
+    "RMT-PPAD":      {"pub": "Aug 2025", "map50": 84.9, "recall": 95.4, "drivable": 92.6, "lane_acc": 84.7, "lane_iou": 56.8},
 }
 
 # Development path of the released model (full 10k val, YOLOP-family protocol). Detection with
@@ -206,7 +206,8 @@ def write_tables(res: dict, lane_op: dict, out: Path):
                    + [r[c] for _, r in ours_rows if r[c] is not None]) for c in cols}
     lines = []
     for name, v in PUBLISHED.items():
-        lines.append(f"{name} & " + " & ".join(_fmt(v[c], v[c] == best[c]) for c in cols) + r" \\")
+        label = f"{name} ({v['pub']})"
+        lines.append(f"{label} & " + " & ".join(_fmt(v[c], v[c] == best[c]) for c in cols) + r" \\")
     lines.append(r"\midrule")
     for name, r in ours_rows:
         lines.append(f"{name} & " + " & ".join(_fmt(r[c], r[c] is not None and r[c] == best[c]) for c in cols) + r" \\")
