@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Reproduces the full training lineage of the released WATF-Net checkpoint (Trial 82), stage by
+# Reproduces the full training lineage of the released WATF-Net checkpoint (Trial 84), stage by
 # stage, with the exact arguments each stage was run with. Each stage resumes from the checkpoint
 # the previous stage KEPT (best_model.pth for stages selected by the training script's own
 # validation score, epoch1.pth for the later ones -- see the paper's Table I).
 #
-# Total: ~70 GPU-hours on one 16 GB RTX 4090 Laptop GPU. Every stage is skipped if its kept
+# Total: ~78 GPU-hours on one 16 GB RTX 4090 Laptop GPU. Every stage is skipped if its kept
 # checkpoint already exists, so the script can be stopped and resumed.
 #
 #   bash scripts/train_lineage.sh            # all stages
-#   STAGES="T81 T82" bash scripts/train_lineage.sh
+#   STAGES="T83 T84" bash scripts/train_lineage.sh
 #
 # Bit-exact reproduction is not guaranteed (cuDNN non-determinism, data-loader order); expect
 # results within run-to-run noise of the paper's numbers.
@@ -106,4 +106,16 @@ run T81 $CK/trial81_img1120_bf16/epoch1.pth --run_name trial81_img1120_bf16 $COM
 run T82 $CK/trial82_drivhead_on81/epoch1.pth --run_name trial82_drivhead_on81 $COMMON1120 \
   --resume $CK/trial81_img1120_bf16/epoch1.pth --trainable_prefixes drivable_head --lr 1e-4 --warmup_epochs 0
 
-echo "done: $CK/trial82_drivhead_on81/epoch1.pth"
+# lane head on ~8px lanes (RMT-PPAD's training width), focal-Tversky weighted toward missed lane
+# pixels; then the detection head alone at 1232 px. Both freeze everything else.
+HEAD1120="--data_root $DATA --backbone dinov2_base --grad_ckpt --batch_size 1 --grad_accum 12 --epochs 2
+  --max_train_samples 100000 --max_val_samples 200 --eval_every 99 --amp_dtype bf16 $EMB $CTX --lr 1e-4
+  --warmup_epochs 0 --lane_line_thickness 7 --save_every_epoch"
+run T83 $CK/trial83_lanehead_wide/epoch2.pth --run_name trial83_lanehead_wide $HEAD1120 --img_h 1120 --img_w 1120 \
+  --resume $CK/trial82_drivhead_on81/epoch1.pth --trainable_prefixes lane_head. --lane_embed_lr 1.5e-4 \
+  --lane_tversky_weight 1.0 --lane_tversky_alpha 0.3 --lane_tversky_beta 0.7
+run T84 $CK/trial84_dethead_1232/epoch1.pth --run_name trial84_dethead_1232 $HEAD1120 --img_h 1232 --img_w 1232 \
+  --dawn_root $DAWN --resume $CK/trial83_lanehead_wide/epoch2.pth --trainable_prefixes detection_head. \
+  --det_loss_weight 2.0
+
+echo "done: $CK/trial84_dethead_1232/epoch1.pth"

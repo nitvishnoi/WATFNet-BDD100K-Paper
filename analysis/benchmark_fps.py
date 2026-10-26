@@ -10,7 +10,7 @@ at one or more input resolutions. Reports mean / p50 / p95 latency and FPS. Run 
 idle GPU -- a concurrent training job makes every number meaningless.
 
 Usage:
-    python analysis/benchmark_fps.py --checkpoint checkpoints/trial82_drivhead_on81/epoch1.pth \\
+    python analysis/benchmark_fps.py --checkpoint checkpoints/watfnet_trial84.pth \\
         --sizes 1120 896 672 518
 """
 import argparse

@@ -8,8 +8,8 @@ can never disagree:
   paper/figures/fig_qualitative.jpg  predictions on validation images from six conditions (needs GPU)
 
 Usage:
-    python scripts/make_figures.py --results results/trial82/bdd100k_val_full.json \\
-        --checkpoint checkpoints/watfnet_trial82.pth
+    python scripts/make_figures.py --results results/trial84/bdd100k_val_full.json \\
+        --checkpoint checkpoints/watfnet_trial84.pth
 """
 import argparse
 import json
@@ -34,7 +34,8 @@ ACCENT = "#2a78d6"
 NEUTRAL = "#b9b6ad"
 
 # Self-reported numbers from each paper (YOLOP-family protocol on BDD100K val); None = not reported
-# under this protocol. RMT-PPAD's lane metrics are included from its arXiv abstract and paper.
+# under this protocol. Recall is YOLOP's definition, the maximum along the PR curve. RMT-PPAD's lane
+# numbers are scored against test lanes dilated to the training width, so they sit in RMTPPAD_PROTOCOL.
 PUBLISHED = {
     "YOLOP":         {"pub": "Aug 2021", "map50": 76.5, "recall": 89.2, "drivable": 91.5, "lane_acc": 70.5, "lane_iou": 26.2},
     "HybridNets":    {"pub": "Mar 2022", "map50": 77.3, "recall": 92.8, "drivable": 90.5, "lane_acc": 85.4, "lane_iou": 31.6},
@@ -43,7 +44,18 @@ PUBLISHED = {
     "A-YOLOM (n)":   {"pub": "Oct 2023", "map50": 78.0, "recall": None, "drivable": 90.5, "lane_acc": None, "lane_iou": 28.2},
     "UMT-Net":       {"pub": "Dec 2024", "map50": 79.6, "recall": None, "drivable": 94.1, "lane_acc": None, "lane_iou": None},
     "TwinLiteNet+":  {"pub": "Mar 2024", "map50": None, "recall": None, "drivable": 92.9, "lane_acc": None, "lane_iou": 34.2},
-    "RMT-PPAD":      {"pub": "Aug 2025", "map50": 84.9, "recall": 95.4, "drivable": 92.6, "lane_acc": 84.7, "lane_iou": 56.8},
+    "RMT-PPAD":      {"pub": "Aug 2025", "map50": 84.9, "recall": 95.4, "drivable": 92.6, "lane_acc": None, "lane_iou": None},
+}
+
+# RMT-PPAD's Table III: every model re-run by the RMT-PPAD authors with the 2 px test lanes dilated
+# (7x7 ellipse) to the ~8 px training width.
+RMTPPAD_PROTOCOL = {
+    "YOLOP":       {"map50": 76.4, "recall": 88.5, "drivable": 89.0, "lane_acc": 79.8, "lane_iou": 44.0},
+    "HybridNets":  {"map50": 77.2, "recall": 93.5, "drivable": 91.0, "lane_acc": 82.7, "lane_iou": 52.0},
+    "YOLOPX":      {"map50": 83.3, "recall": 93.7, "drivable": 90.9, "lane_acc": 79.1, "lane_iou": 52.1},
+    "A-YOLOM (n)": {"map50": 78.0, "recall": 85.3, "drivable": 90.5, "lane_acc": 77.2, "lane_iou": 45.6},
+    "A-YOLOM (s)": {"map50": 81.1, "recall": 86.9, "drivable": 91.0, "lane_acc": 80.7, "lane_iou": 49.7},
+    "RMT-PPAD":    {"map50": 84.9, "recall": 95.4, "drivable": 92.6, "lane_acc": 84.7, "lane_iou": 56.8},
 }
 
 # Development path of the released model (full 10k val, YOLOP-family protocol). Detection with
@@ -55,6 +67,7 @@ DEV_PATH = [  # (input, label, map50, drivable, lane_iou)
     (896, "T70", 83.3, 93.0, 39.6),
     (1008, "T73", 83.9, 92.9, 39.2),
     (1120, "T82", 84.2, 93.1, 39.1),
+    (1232, "T84", 84.6, 93.1, 38.0),
 ]
 
 
@@ -104,7 +117,7 @@ def fig_resolution(out: Path):
         ax.plot(res, vals, color=ACCENT, linewidth=2, marker="o", markersize=5,
                 markeredgecolor=SURFACE, markeredgewidth=1.5)
         for x, v, r in zip(res, vals, DEV_PATH):
-            if r[1] in ("T52", "T82"):
+            if r[1] in ("T52", "T84"):
                 ax.annotate(f"{v:.1f}", (x, v), textcoords="offset points", xytext=(0, 7),
                             ha="center", fontsize=7, color=INK)
         ax.set_xticks(res, [str(r) for r in res], fontsize=7)
@@ -190,16 +203,18 @@ def _fmt(v, best=False):
     return f"\\textbf{{{v:.1f}}}" if best else f"{v:.1f}"
 
 
-def write_tables(res: dict, lane_op: dict, out: Path):
-    """tab_main.tex (published comparison) and tab_conditions.tex (per weather / time of day)."""
+def write_tables(res: dict, lane_op: dict, rmt: dict, out: Path):
+    """tab_main.tex (published comparison), tab_rmtppad.tex (RMT-PPAD's wide-lane protocol) and
+    tab_conditions.tex (per weather / time of day)."""
     a = res["ALL"]
     # lane accuracy/IoU trade off through the binarization threshold, so each operating point is its
     # own row rather than mixing the two in one
     ours_rows = [
-        ("WATF-Net, thr 0.5", {"map50": a["vehicle_map50"], "recall": a["vehicle_recall"], "drivable": a["drivable_miou"],
-                               "lane_acc": a["lane_accuracy"], "lane_iou": a["lane_iou"]}),
-        ("WATF-Net, thr 0.3 +2\\,px", {"map50": a["vehicle_map50"], "recall": a["vehicle_recall"], "drivable": a["drivable_miou"],
-                                      "lane_acc": lane_op["lane_accuracy"], "lane_iou": lane_op["lane_iou"]}),
+        ("WATF-Net, thr 0.5", {"map50": a["vehicle_map50"], "recall": a["vehicle_recall_max"],
+                               "drivable": a["drivable_miou"], "lane_acc": a["lane_accuracy"], "lane_iou": a["lane_iou"]}),
+        ("WATF-Net, thr 0.3 +2\\,px", {"map50": a["vehicle_map50"], "recall": a["vehicle_recall_max"],
+                                      "drivable": a["drivable_miou"], "lane_acc": lane_op["lane_accuracy"],
+                                      "lane_iou": lane_op["lane_iou"]}),
     ]
     cols = ["map50", "recall", "drivable", "lane_acc", "lane_iou"]
     best = {c: max([v[c] for v in PUBLISHED.values() if v[c] is not None]
@@ -213,26 +228,38 @@ def write_tables(res: dict, lane_op: dict, out: Path):
         lines.append(f"{name} & " + " & ".join(_fmt(r[c], r[c] is not None and r[c] == best[c]) for c in cols) + r" \\")
     (out / "tab_main.tex").write_text("\n".join(lines) + "\n")
 
+    r = rmt["ALL"]
+    ours = {"map50": r["vehicle_map50"], "recall": r["vehicle_recall_max"], "drivable": r["drivable_miou"],
+            "lane_acc": r["lane_accuracy"], "lane_iou": r["lane_iou"]}
+    best = {c: max([v[c] for v in RMTPPAD_PROTOCOL.values()] + [ours[c]]) for c in cols}
+    lines = [f"{name} & " + " & ".join(_fmt(v[c], v[c] == best[c]) for c in cols) + r" \\"
+             for name, v in RMTPPAD_PROTOCOL.items()]
+    lines.append(r"\midrule")
+    lines.append("WATF-Net & " + " & ".join(_fmt(ours[c], ours[c] == best[c]) for c in cols) + r" \\")
+    (out / "tab_rmtppad.tex").write_text("\n".join(lines) + "\n")
+
     rows = []
     for g, gname in (("weather", "Weather"), ("timeofday", "Time of day")):
         items = sorted([(k.split(":", 1)[1], v) for k, v in res.items()
                         if k.startswith(g + ":") and not k.endswith("undefined")], key=lambda kv: -kv[1]["n_images"])
         rows.append(rf"\multicolumn{{7}}{{l}}{{\emph{{{gname}}}}} \\")
         for k, v in items:
-            rows.append(f"\\quad {k} & {v['n_images']:,} & {v['vehicle_map50']:.1f} & {v['vehicle_recall']:.1f} & "
+            rows.append(f"\\quad {k} & {v['n_images']:,} & {v['vehicle_map50']:.1f} & {v['vehicle_recall_max']:.1f} & "
                         f"{v['drivable_miou']:.1f} & {v['lane_iou']:.1f} & {v['drivable_3class_mean']:.1f} \\\\")
     rows.append(r"\midrule")
-    rows.append(f"All & {a['n_images']:,} & {a['vehicle_map50']:.1f} & {a['vehicle_recall']:.1f} & "
+    rows.append(f"All & {a['n_images']:,} & {a['vehicle_map50']:.1f} & {a['vehicle_recall_max']:.1f} & "
                 f"{a['drivable_miou']:.1f} & {a['lane_iou']:.1f} & {a['drivable_3class_mean']:.1f} \\\\")
     (out / "tab_conditions.tex").write_text("\n".join(rows) + "\n")
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--results", default="results/trial82/bdd100k_val_full.json")
-    ap.add_argument("--results_lane_op", default="results/trial82/bdd100k_val_full_lane_t03_d2.json",
+    ap.add_argument("--results", default="results/trial84/bdd100k_val_full.json")
+    ap.add_argument("--results_lane_op", default="results/trial84/bdd100k_val_full_lane_t03_d2.json",
                     help="Same eval with --lane_thresh 0.3 --lane_dilate 2 (YOLOPv2's accuracy operating point).")
-    ap.add_argument("--checkpoint", default="checkpoints/watfnet_trial82.pth")
+    ap.add_argument("--results_rmtppad", default="results/trial84/bdd100k_val_full_rmtppad_lane.json",
+                    help="Same eval with --lane_gt_dilate 7 --lane_dilate 1 --lane_thresh 0.2 (RMT-PPAD's protocol).")
+    ap.add_argument("--checkpoint", default="checkpoints/watfnet_trial84.pth")
     ap.add_argument("--data_root", default="data/bdd100k")
     ap.add_argument("--out_dir", default="paper/figures")
     ap.add_argument("--skip_qualitative", action="store_true")
@@ -247,7 +274,8 @@ def main():
     fig_resolution(out / "fig_resolution.pdf")
     fig_conditions(res, out / "fig_conditions.pdf")
     lane_op = json.loads((ROOT / args.results_lane_op).read_text())["results"]["ALL"]
-    write_tables(res, lane_op, out)
+    rmt = json.loads((ROOT / args.results_rmtppad).read_text())["results"]
+    write_tables(res, lane_op, rmt, out)
     if not args.skip_qualitative:
         fig_qualitative(str(ROOT / args.checkpoint), ROOT / args.data_root, out / "fig_qualitative.jpg")
     print(f"figures written to {out}")

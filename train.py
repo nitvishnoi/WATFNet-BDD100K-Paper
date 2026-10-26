@@ -586,6 +586,10 @@ def main():
                           "oversampling didn't close the no_line gap.")
     ap.add_argument("--lane_loss_curve_weight", type=float, default=1.0,
                      help="Same as --lane_loss_no_line_weight, for the 'curve' category.")
+    ap.add_argument("--lane_line_thickness", type=int, default=3,
+                     help="Trial 83: width (px, at the training resolution) the train lane masks are drawn "
+                          "with. RMT-PPAD trains on ~8px lanes at 1280x720 and scores against test lanes "
+                          "dilated to that width; 7 at 1120 px matches it.")
     ap.add_argument("--lane_tversky_weight", type=float, default=0.0,
                      help="Trial 16: weight of an additional focal-Tversky term in the lane loss "
                           "(0 = disabled, exact same loss as every prior trial). Tests whether the "
@@ -979,7 +983,8 @@ def main():
                                flare_night_only=args.flare_night_only,
                                flare_compositor=flare_compositor,
                                merge_twin_instances=args.merge_twin_instances,
-                               drivable_map_root=args.drivable_map_root)
+                               drivable_map_root=args.drivable_map_root,
+                               lane_line_thickness=args.lane_line_thickness)
     val_ds = BDD100KDataset(root=args.data_root, split="val", img_h=cfg.img_h, img_w=cfg.img_w,
                              augment=False, max_samples=args.max_val_samples)
 

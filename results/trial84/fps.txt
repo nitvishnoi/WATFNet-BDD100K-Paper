@@ -1,0 +1,41 @@
+checkpoints/watfnet_trial84.pth  backbone=dinov2_base  GPU=NVIDIA GeForce RTX 4090 Laptop GPU
+
+== 1232x1232  (99.3M params)
+  forward fp32           mean   386.5 ms  p50   386.5  p95   388.7  ->    2.6 FPS
+  forward fp16           mean    91.9 ms  p50    91.9  p95    93.0  ->   10.9 FPS
+  forward bf16           mean    90.8 ms  p50    90.7  p95    92.4  ->   11.0 FPS
+  fp16 + det decode/NMS  mean    92.2 ms  p50    92.2  p95    93.2  ->   10.9 FPS
+  lane clustering (CPU)  mean   287.6 ms  p50   286.4  p95   301.7  ->    3.5 FPS  [14 lanes, 55544 lane px]
+  peak GPU memory        1056 MiB
+
+== 1120x1120  (99.3M params)
+  forward fp32           mean   282.0 ms  p50   281.8  p95   284.2  ->    3.5 FPS
+  forward fp16           mean    73.7 ms  p50    73.7  p95    75.1  ->   13.6 FPS
+  forward bf16           mean    72.9 ms  p50    72.9  p95    73.7  ->   13.7 FPS
+  fp16 + det decode/NMS  mean    74.1 ms  p50    74.1  p95    75.3  ->   13.5 FPS
+  lane clustering (CPU)  mean   301.2 ms  p50   297.7  p95   349.0  ->    3.3 FPS  [16 lanes, 48847 lane px]
+  peak GPU memory        1051 MiB
+
+== 896x896  (99.3M params)
+  forward fp32           mean   148.2 ms  p50   148.1  p95   149.7  ->    6.7 FPS
+  forward fp16           mean    43.6 ms  p50    43.5  p95    44.5  ->   22.9 FPS
+  forward bf16           mean    43.1 ms  p50    43.1  p95    44.2  ->   23.2 FPS
+  fp16 + det decode/NMS  mean    44.0 ms  p50    43.9  p95    44.9  ->   22.7 FPS
+  lane clustering (CPU)  mean   203.2 ms  p50   201.7  p95   213.4  ->    4.9 FPS  [14 lanes, 31442 lane px]
+  peak GPU memory        893 MiB
+
+== 672x672  (99.3M params)
+  forward fp32           mean    68.7 ms  p50    68.7  p95    70.1  ->   14.6 FPS
+  forward fp16           mean    25.1 ms  p50    25.1  p95    25.8  ->   39.8 FPS
+  forward bf16           mean    24.9 ms  p50    24.8  p95    25.8  ->   40.2 FPS
+  fp16 + det decode/NMS  mean    25.4 ms  p50    25.4  p95    26.2  ->   39.4 FPS
+  lane clustering (CPU)  mean   195.0 ms  p50   196.0  p95   207.4  ->    5.1 FPS  [14 lanes, 20433 lane px]
+  peak GPU memory        765 MiB
+
+== 518x518  (99.3M params)
+  forward fp32           mean    35.8 ms  p50    35.8  p95    36.8  ->   27.9 FPS
+  forward fp16           mean    14.0 ms  p50    14.0  p95    14.3  ->   71.2 FPS
+  forward bf16           mean    13.9 ms  p50    13.9  p95    14.2  ->   71.8 FPS
+  fp16 + det decode/NMS  mean    14.4 ms  p50    14.4  p95    14.6  ->   69.5 FPS
+  lane clustering (CPU)  mean   203.7 ms  p50   204.1  p95   226.2  ->    4.9 FPS  [14 lanes, 13506 lane px]
+  peak GPU memory        700 MiB

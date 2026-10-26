@@ -24,7 +24,7 @@ Paris, France}
 \maketitle
 
 \begin{abstract}
-We present WATF-Net, a single multi-task perception network that performs vehicle detection, drivable-area segmentation and lane-line segmentation from one camera frame. It pairs a DINOv2 vision-transformer backbone, modulated by a learned weather and time-of-day embedding, with a RetinaNet detection head, a lane head with an instance-embedding branch conditioned on the model's own detections, and a three-class drivable-area head. Evaluated on the full 10{,}000-image BDD100K validation set under the protocol used by the YOLOP family of methods, the released model reaches 84.2 vehicle mAP@0.5, 92.3 recall, 93.1 drivable-area mIoU and 39.1 lane-line IoU. At the operating point used to report lane accuracy by YOLOPv2, it reaches 87.6 lane accuracy against 87.3; RMT-PPAD reports 84.7 lane accuracy and 56.8 lane IoU under the same protocol. It trails the strongest published detector (RMT-PPAD, 84.9 mAP@0.5) by 0.7 points and the best published drivable-area result (UMT-Net, 94.1) by 1.0. The model was trained in about 70 GPU-hours on one 16\,GB laptop GPU. We document what moved the numbers and what did not: training on BDD100K's official drivable-area maps instead of polygon rasterizations was the largest single drivable-area gain (+1.4 mIoU); input resolution was the strongest detection lever, with diminishing returns beyond 1008 pixels; and a DINOv3 backbone swap, IoU-based box losses, adaptive anchor assignment and loss re-weighting did not beat the released model. We also show that fp16 overflow, not the backbone, caused the training instability of larger ViT backbones. Limitations are reported plainly: zero-shot transfer to CULane and TuSimple fails because of incompatible lane-annotation conventions, and lane-instance clustering on the CPU limits end-to-end speed to about 3 to 5 frames per second. Code, the trained checkpoint and a reproduction notebook are released.
+We present WATF-Net, a single multi-task perception network that performs vehicle detection, drivable-area segmentation and lane-line segmentation from one camera frame. It pairs a DINOv2 vision-transformer backbone, modulated by a learned weather and time-of-day embedding, with a RetinaNet detection head, a lane head with an instance-embedding branch conditioned on the model's own detections, and a three-class drivable-area head. Evaluated on the full 10{,}000-image BDD100K validation set under the protocol used by the YOLOP family of methods, the released model reaches 84.6 vehicle mAP@0.5, 96.5 recall, 93.1 drivable-area mIoU and 38.0 lane-line IoU, the last being 3.8 points above the best published result we are aware of. Under the wider lane labels introduced by RMT-PPAD, it reaches 58.2 lane IoU and 84.3 lane accuracy against RMT-PPAD's 56.8 and 84.7. It trails RMT-PPAD, the strongest published detector, by 0.3 mAP@0.5 and the best published drivable-area result (UMT-Net, 94.1) by 1.0. The model was trained in about 78 GPU-hours on one 16\,GB laptop GPU. We document what moved the numbers and what did not: training on BDD100K's official drivable-area maps instead of polygon rasterizations was the largest single drivable-area gain (+1.4 mIoU); input resolution was the strongest detection lever, with diminishing returns beyond 1008 pixels; and a DINOv3 backbone swap, IoU-based box losses, adaptive anchor assignment and loss re-weighting did not beat the released model. We also show that fp16 overflow, not the backbone, caused the training instability of larger ViT backbones. Limitations are reported plainly: zero-shot transfer to CULane and TuSimple fails because of incompatible lane-annotation conventions, and lane-instance clustering on the CPU limits end-to-end speed to about 3 to 5 frames per second. Code, the trained checkpoint and a reproduction notebook are released.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -38,7 +38,8 @@ This model matters because it addresses the central perception challenge of unde
 
 This paper reports such a model and the path to it. Our contributions are:
 \begin{itemize}
-\item \textbf{A single multi-task model with strong lane segmentation.} WATF-Net reaches 39.1 lane-line IoU on the full BDD100K validation set under the YOLOP-family protocol and 87.6 lane accuracy at the YOLOPv2-style operating point. RMT-PPAD reports a higher lane-line IoU of 56.8 under the same protocol, while our model still exceeds the earlier published lane-accuracy baseline at 87.6 vs 87.3. Its 84.2 vehicle mAP@0.5 exceeds YOLOPv2~\cite{yolopv2}, and its 93.1 drivable-area mIoU is within 0.1 of YOLOPv2.
+\item \textbf{A single multi-task model with strong lane segmentation.} WATF-Net reaches 38.0 lane-line IoU on the full BDD100K validation set under the YOLOP-family protocol, 3.8 points above the best published value~\cite{twinliteplus}. Under RMT-PPAD's wider lane labels it reaches 58.2 lane IoU against RMT-PPAD's 56.8. Its 84.6 vehicle mAP@0.5 exceeds YOLOPv2~\cite{yolopv2} and is 0.3 below RMT-PPAD. Its 96.5 recall is the highest reported. Its 93.1 drivable-area mIoU is within 0.1 of YOLOPv2.
+\item \textbf{A protocol clarification.} The lane numbers of RMT-PPAD and of the YOLOP family use different ground truth: 8-pixel against 2-pixel test lanes. The recall the YOLOP family reports is the maximum along the precision-recall curve, not recall at confidence 0.1. We report under both lane protocols, in separate tables.
 \item \textbf{A label-quality finding.} Drivable-area masks rasterized from BDD100K's polygon annotations, treating B\'ezier control points as corners, agree with the official drivable maps at only 0.950 binary IoU. Retraining the drivable head on the official maps gave +1.4 mIoU. This was more than any architectural change we tried.
 \item \textbf{A documented development path,} with every training stage, its command and its cost, and a record of negative results (DINOv3 backbones, GIoU loss, ATSS assignment, loss re-weighting, longer training). It includes a diagnosis that fp16 overflow, not model capacity, destabilized larger ViT backbones.
 \item \textbf{Robustness and deployment measurements:} results per BDD100K weather and time-of-day condition, inference latency at four resolutions, and zero-shot results on the official CULane and TuSimple benchmarks that expose the limits of the current lane formulation.
@@ -73,7 +74,7 @@ The released network has 99.3M parameters.
   key/.style={draw, rounded corners=1pt, minimum height=0.72cm, align=center, font=\scriptsize, fill=gray!16, line width=0.8pt, inner sep=3pt},
   arr/.style={-{Stealth[length=1.8mm]}, thin}
 ]
-\node[box] (img) at (0,0) {Camera frame\\$1120\times1120$};
+\node[box] (img) at (0,0) {Camera frame\\$1232\times1232$};
 \node[key] (cond) at (2.9,1.6) {Condition encoder\\weather / time-of-day};
 \node[box, minimum width=2.4cm] (vit) at (2.9,0) {DINOv2-B ViT\\layers 3/6/9/12};
 \node[key] (film) at (5.5,0) {FiLM\\per level};
@@ -106,23 +107,27 @@ The released network has 99.3M parameters.
 \subsection{Training}
 The loss is the sum of the task losses, with detection weighted $\times2$ and drivable area $\times1.5$ in the final stages. Ground truth for drivable area comes from BDD100K's official drivable maps (\texttt{*\_drivable\_id.png}), not rasterized polygons (Section~\ref{sec:labels}). We use AdamW (weight decay 0.01) with the backbone at $0.1\times$ the head learning rate. The detection-context and embedding branches use their own learning rates ($3\times$ the base rate).
 
-Training grows the input resolution in stages, each initialized from the previous stage's checkpoint (Table~\ref{tab:lineage}). After each resolution increase we retrain \emph{only} the drivable-area head for one epoch with everything else frozen. This recovers drivable accuracy lost while the shared features moved toward detection, without changing the detection or lane outputs. The final stage uses bf16 autocast, gradient checkpointing in the ViT and a per-step linear warm-up.
+Training grows the input resolution in stages, each initialized from the previous stage's checkpoint (Table~\ref{tab:lineage}). After each resolution increase we retrain \emph{only} the drivable-area head for one epoch with everything else frozen. This recovers drivable accuracy lost while the shared features moved toward detection, without changing the detection or lane outputs. The 1120-pixel stage uses bf16 autocast, gradient checkpointing in the ViT and a per-step linear warm-up.
+
+Two head-only stages follow, each with everything else frozen. T83 retrains the lane head on lane masks drawn 7 pixels wide at 1120 pixels, about 8 pixels at $1280\times720$, the training width used across this family. It adds a focal-Tversky term weighted toward missed lane pixels ($\alpha{=}0.3$ on false positives, $\beta{=}0.7$ on false negatives). T84 then retrains the detection head at 1232 pixels. The lane head reads the decoded detections through the detection-context encoder, so T84 also shifts the lane output slightly although no lane weight changes.
 
 \section{Experimental Setup}
 \subsection{Data}
-Training uses the 70{,}000 BDD100K training images, mixed with the 1{,}027 DAWN images for detection only (their lane and drivable losses are masked). Every number reported here is on the full 10{,}000-image BDD100K validation set unless marked otherwise. BDD100K has no public test labels for these tasks, so like prior work we report validation results. We chose checkpoints and the detection NMS threshold (0.5) on the first 2{,}000 validation images, and we disclose this as a source of optimism.
+Training uses the 70{,}000 BDD100K training images, mixed with the 1{,}027 DAWN images for detection only (their lane and drivable losses are masked). Every number reported here is on the full 10{,}000-image BDD100K validation set unless marked otherwise. BDD100K has no public test labels for these tasks, so like prior work we report validation results. We chose checkpoints up to T82 on the first 2{,}000 validation images. We chose the T84 epoch, the detection NMS threshold (0.45) and the wide-lane operating point (threshold 0.2, 1-pixel dilation of the prediction) on the first 500. We disclose this as a source of optimism.
 
 \subsection{Protocol}
-We reproduce the protocol of YOLOP~\cite{yolop}, which HybridNets, YOLOPv2, TwinLiteNet(+), A-YOLOM and RMT-PPAD also follow, and verified it against the YOLOP reference code.
+We reproduce the protocol of YOLOP~\cite{yolop}, which HybridNets, YOLOPv2, TwinLiteNet(+) and A-YOLOM also follow, and verified it against the YOLOP reference code.
 \begin{itemize}
-\item \emph{Detection:} car, bus, truck and train merged into one ``vehicle'' class, AP at IoU 0.5 with 101-point interpolation, plus recall at confidence 0.1, in native $1280\times720$ coordinates.
+\item \emph{Detection:} car, bus, truck and train merged into one ``vehicle'' class, AP at IoU 0.5 with 101-point interpolation, in native $1280\times720$ coordinates. Recall is the maximum recall along the precision-recall curve, with detections kept down to confidence 0.001. This is what YOLOP's evaluation code returns: it defines a 0.1 confidence for reading recall but does not use it. Recall read at confidence 0.1 is lower (91.9 for our model).
 \item \emph{Drivable area:} direct and alternative merged, mIoU over \{background, drivable\} at $640\times360$.
 \item \emph{Lanes:} ground-truth lane lines drawn 2 pixels wide at $1280\times720$ and resized to $640\times360$. Lane accuracy is lane-pixel recall, and IoU is that of the lane class.
 \end{itemize}
+RMT-PPAD~\cite{rmtppad} keeps the detection and drivable-area protocol but changes the lane ground truth. Training labels in this family are drawn about 8 pixels wide, so it dilates the 2-pixel test lanes with a $7\times7$ elliptical kernel to the same width, and re-scores YOLOP, HybridNets, YOLOPX and A-YOLOM under the wider labels. Lane numbers from the two protocols are not comparable: YOLOP scores 26.2 lane IoU under the first and 44.0 under the second. We report both, in separate tables. RMT-PPAD distributes its dilated masks separately. We rebuild them from the BDD100K polylines with the kernel the paper describes, so our wide-lane numbers may differ slightly from a run on its released masks.
+
 We also report the BDD100K paper's three-class drivable IoU~\cite{bdd100k}. Our model runs at its own square input, and predictions are resized to each protocol's resolution. Comparison numbers are as reported by each paper.
 
 \subsection{Training lineage and compute}
-Table~\ref{tab:lineage} lists every stage leading to the released checkpoint. The complete chain took about 70 GPU-hours on one NVIDIA RTX 4090 Laptop GPU (16\,GB), including epochs run past the checkpoint each stage kept. Every command is in the repository (\texttt{scripts/train\_lineage.sh}).
+Table~\ref{tab:lineage} lists every stage leading to the released checkpoint. The complete chain took about 78 GPU-hours on one NVIDIA RTX 4090 Laptop GPU (16\,GB), including epochs run past the checkpoint each stage kept. Every command is in the repository (\texttt{scripts/train\_lineage.sh}).
 
 \begin{table}[t]
 \caption{Training lineage of the released model. Each stage resumes from the previous stage's selected checkpoint.}
@@ -146,17 +151,21 @@ T70 & full model, official maps, lr $5\!\times\!10^{-5}$ & 896 & 2 & ep.\,1 \\
 T72 & resolution & 1008 & 1 & ep.\,1 \\
 T73 & drivable head only & 1008 & 1 & ep.\,1 \\
 T81 & resolution, bf16, step warm-up & 1120 & 1 & ep.\,1 \\
-T82 & drivable head only (\textbf{released}) & 1120 & 1 & ep.\,1 \\
+T82 & drivable head only & 1120 & 1 & ep.\,1 \\
+T83 & lane head only, 7\,px lanes, Tversky & 1120 & 2 & ep.\,2 \\
+T84 & detection head only (\textbf{released}) & 1232 & 2 & ep.\,1 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \section{Results}
 \subsection{Comparison with published methods}
-Table~\ref{tab:main} and Fig.~\ref{fig:comparison} compare WATF-Net with published multi-task models. Under the same YOLOP-family protocol, RMT-PPAD reports 56.8 lane-line IoU and 84.7 lane accuracy, whereas WATF-Net reaches 39.1 lane-line IoU and 87.6 accuracy at the YOLOPv2-style operating point (threshold 0.3 with 2-pixel dilation). Lane accuracy (pixel recall) depends on the binarization threshold: at our default operating point (threshold 0.5) it is 61.8. At a threshold of 0.3 with 2-pixel dilation, it is 87.6 accuracy at 27.0 IoU, against YOLOPv2's 87.3 at 27.2: slightly higher accuracy at 0.2 lower IoU. Table~\ref{tab:main} lists both of our operating points. Detection (84.2) exceeds YOLOPv2 (83.4) and every earlier model, but trails RMT-PPAD (84.9). Recall (92.3) trails HybridNets (92.8). An earlier checkpoint in our lineage (T68) reaches 93.7 recall, at lower mAP. Drivable-area mIoU (93.1) is above TwinLiteNet+ and RMT-PPAD, effectively tied with YOLOPv2 (93.2), and below UMT-Net (94.1). On the BDD100K paper's own three-class protocol, the drivable mean IoU is 79.2 (direct 84.8, alternative 73.6) against the dataset paper's 72.2.
+Table~\ref{tab:main} and Fig.~\ref{fig:comparison} compare WATF-Net with published multi-task models under the YOLOP-family protocol. Lane-line IoU is the clearest result: 38.0 against 34.2 for TwinLiteNet+, the best published value under this protocol. Lane accuracy (pixel recall) depends on the binarization threshold. At our default operating point (threshold 0.5) it is 76.7. At a threshold of 0.3 with 2-pixel dilation, the operating point that matched YOLOPv2's reported accuracy for an earlier checkpoint, it is 90.7 accuracy at 24.2 IoU, against YOLOPv2's 87.3 at 27.2. Detection (84.6) exceeds YOLOPv2 (83.4) and every earlier model, but trails RMT-PPAD (84.9) by 0.3. Recall (96.5) is the highest reported. Drivable-area mIoU (93.1) is above TwinLiteNet+ and RMT-PPAD, effectively tied with YOLOPv2 (93.2), and below UMT-Net (94.1). On the BDD100K paper's own three-class protocol, the drivable mean IoU is 79.3 (direct 84.9, alternative 73.8) against the dataset paper's 72.2.
+
+Table~\ref{tab:rmtppad} repeats the comparison under RMT-PPAD's wider lane labels, where RMT-PPAD re-ran every other model. WATF-Net leads on lane IoU (58.2 against 56.8), recall and drivable area. It trails on lane accuracy (84.3 against 84.7) and detection (84.6 against 84.9). Lowering our lane threshold trades IoU for accuracy along a single curve. The earlier T83 checkpoint, run at 1120 pixels, reaches 85.4 accuracy at 57.4 IoU, so no single checkpoint and operating point we tested leads on all five metrics.
 
 \begin{table}[t]
-\caption{BDD100K validation, YOLOP-family protocol. Published numbers are self-reported; ``N/A'' means not reported under this protocol. WATF-Net's lane metrics are given at two binarization operating points (see text).}
+\caption{BDD100K validation, YOLOP-family protocol. Published numbers are self-reported; ``N/A'' means not reported under this protocol. RMT-PPAD's lane metrics use wider test lanes and are in Table~\ref{tab:rmtppad}. Recall is the maximum along the precision-recall curve, as in YOLOP's code. WATF-Net's lane metrics are given at two binarization operating points (see text).}
 \label{tab:main}
 \centering
 \footnotesize
@@ -172,6 +181,23 @@ Method & mAP50 & Recall & mIoU & Acc. & IoU \\
 \end{tabular}
 \end{table}
 
+\begin{table}[t]
+\caption{BDD100K validation, RMT-PPAD protocol: test lanes dilated to the training width. All rows except ours are from RMT-PPAD~\cite{rmtppad}, which re-ran each model. Ours: lane threshold 0.2, prediction dilated by 1 pixel.}
+\label{tab:rmtppad}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+& \multicolumn{2}{c}{Vehicle detection} & Drivable & \multicolumn{2}{c}{Lane line} \\
+\cmidrule(lr){2-3}\cmidrule(lr){5-6}
+Method & mAP50 & Recall & mIoU & Acc. & IoU \\
+\midrule
+\inputrows{figures/tab_rmtppad.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.92\textwidth]{figures/fig_comparison.pdf}
@@ -183,17 +209,17 @@ Method & mAP50 & Recall & mIoU & Acc. & IoU \\
 \label{sec:labels}
 \textbf{Official drivable maps.} BDD100K's drivable areas are annotated as polygons whose B\'ezier control points are easy to rasterize as straight corners. On 300 validation images, such masks agree with the dataset's official drivable maps at only 0.950 binary IoU (direct 0.938, alternative 0.978). Retraining only the drivable head on the official maps, with all other weights frozen, raised drivable mIoU from 91.3 to 92.7 and three-class mean IoU from 73.6 to 77.3 on the first 2{,}000 validation images. That was more than two head-architecture changes we tried (multi-scale context fusion, an image-detail stem, Dice loss), which all reduced it.
 
-\textbf{Resolution.} Fig.~\ref{fig:resolution} traces the model across its resolution stages. Detection rose from 78.9 at 672 pixels to 84.2 at 1120, with steps of +2.0, +2.4, +0.6 and +0.3 (the 896 stage also changed NMS from 0.6 to 0.5). Lane IoU peaked at 896. Drivable mIoU rose mainly with the switch to official maps at 896.
+\textbf{Resolution.} Fig.~\ref{fig:resolution} traces the model across its resolution stages. Detection rose from 78.9 at 672 pixels to 84.2 at 1120, with steps of +2.0, +2.4, +0.6 and +0.3 (the 896 stage also changed NMS from 0.6 to 0.5). Retraining only the detection head at 1232 pixels, with NMS 0.45, added +0.4. Lane IoU peaked at 896. The 2-pixel lane IoU of the final model is 1.1 below T82 because its lane head was retrained on wider lanes (T83). Drivable mIoU rose mainly with the switch to official maps at 896.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.92\textwidth]{figures/fig_resolution.pdf}
-\caption{Full-validation metrics of the selected checkpoint at each input resolution of the lineage. Detection used NMS 0.6 before the 896 stage and 0.5 from it. Drivable ground truth switched from rasterized polygons to the official maps at 896.}
+\caption{Full-validation metrics of the selected checkpoint at each input resolution of the lineage. Detection used NMS 0.6 before the 896 stage, 0.5 from it and 0.45 at 1232, where only the detection head was retrained. Drivable ground truth switched from rasterized polygons to the official maps at 896.}
 \label{fig:resolution}
 \end{figure*}
 
 \subsection{What did not}
-Table~\ref{tab:negative} lists the interventions we tried after the released configuration was in place, all on the first 2{,}000 validation images against the released model's 84.2 / 93.0 / 38.9 on the same images.
+Table~\ref{tab:negative} lists the interventions we tried on top of T82, all on the first 2{,}000 validation images against T82's 84.2 / 93.0 / 38.9 on the same images.
 \begin{itemize}
 \item \textbf{DINOv3 backbones~\cite{dinov3}.} Initialized with WATF-Net's own heads and aligned before full fine-tuning, they did not reach the DINOv2 lineage within a feasible budget. The DINOv2 model has many accumulated epochs of BDD100K training; the swaps had two or three.
 \item \textbf{GIoU box loss and ATSS assignment.} Both reduced mAP@0.5. ATSS raised recall to 93.1.
@@ -203,7 +229,7 @@ Table~\ref{tab:negative} lists the interventions we tried after the released con
 \textbf{fp16 overflow.} DINOv2-large and DINOv3-large runs showed a growing number of non-finite training batches: 104, then 258 per epoch, against about 11 for the base models. The overflows came in the lane and embedding losses, and accuracy degraded epoch by epoch. Re-running the same 8{,}000 images from the same checkpoint in fp16 and in bf16 gave 22 versus 1 skipped batches at equal speed. With bf16 the large backbone trained stably (11 per epoch) and improved on every metric. Instability attributed to model size can be a numerical-format problem.
 
 \begin{table}[t]
-\caption{Interventions that did not beat the released model (val[:2000]).}
+\caption{Interventions that did not beat T82 (val[:2000]).}
 \label{tab:negative}
 \centering
 \footnotesize
@@ -212,7 +238,7 @@ Table~\ref{tab:negative} lists the interventions we tried after the released con
 \toprule
 Intervention & mAP50 & Driv. & Lane IoU \\
 \midrule
-Released model (T82) & 84.2 & 93.0 & 38.9 \\
+T82 & 84.2 & 93.0 & 38.9 \\
 \midrule
 DINOv3-B, 1024\,px & 83.2 & 92.1 & 37.9 \\
 DINOv3-B, 1152\,px + drivable head & 83.8 & 91.1 & 38.1 \\
@@ -231,8 +257,8 @@ Two more epochs at 1120 + drivable head & 84.4 & 93.1 & 38.2 \\
 \subsection{Weather and time of day}
 Table~\ref{tab:conditions} and Fig.~\ref{fig:conditions} break the full-validation results down by BDD100K's weather and time-of-day attributes.
 \begin{itemize}
-\item \textbf{Night} is the hardest condition for detection and lanes: 79.4 mAP@0.5 and 36.6 lane IoU over 3{,}929 images, against 86.6 and 40.9 in daytime. Drivable area is nearly unaffected (92.6 against 93.5).
-\item \textbf{Rain and snow} affect the drivable area most. The BDD100K three-class mean falls to 72.6 and 72.8, against 80.0 in clear weather. Lane IoU falls to 36.2 and 36.7. Detection holds (83.6 and 84.1).
+\item \textbf{Night} is the hardest condition for detection and lanes: 79.7 mAP@0.5 and 35.8 lane IoU over 3{,}929 images, against 87.0 and 39.5 in daytime. Drivable area is nearly unaffected (92.6 against 93.5).
+\item \textbf{Rain and snow} affect the drivable area most. The BDD100K three-class mean falls to 72.0 and 72.6, against 80.1 in clear weather. Lane IoU falls to 35.6 and 36.3. Detection holds (83.6 and 84.8).
 \item \textbf{Fog} occurs in only 13 validation images, too few to support any conclusion.
 \end{itemize}
 Fig.~\ref{fig:qualitative} shows predictions in six conditions. The condition encoder misreads the fog example as clear weather at night. Fog is where a dedicated adverse-weather evaluation is most needed.
@@ -267,7 +293,7 @@ Condition & Images & mAP50 & Recall & Driv. & Lane IoU & Driv.\,3c \\
 \end{figure*}
 
 \subsection{Inference speed}
-Table~\ref{tab:speed} reports latency at batch size 1 on the training GPU. In fp16 the network runs at 13.9 FPS at its 1120-pixel training resolution and 40.2 FPS at 672. Detection decoding and NMS add under 1\,ms. fp32 is about four times slower, and bf16 matches fp16. The bottleneck is lane-instance clustering: mean-shift on the CPU takes 180 to 240\,ms per frame at every resolution, which caps end-to-end throughput at about 3 to 5 FPS. The binary lane mask needs no clustering and runs at network speed. Clustering is needed only to report separate lane instances.
+Table~\ref{tab:speed} reports latency at batch size 1 on the training GPU. In fp16 the network runs at 10.9 FPS at its 1232-pixel resolution, 13.6 FPS at 1120 and 39.8 FPS at 672. Detection decoding and NMS add under 1\,ms. fp32 is about four times slower, and bf16 matches fp16. The bottleneck is lane-instance clustering: mean-shift on the CPU takes 195 to 300\,ms per frame, more at higher resolution, which caps end-to-end throughput at about 3 to 5 FPS. The binary lane mask needs no clustering and runs at network speed. Clustering is needed only to report separate lane instances.
 
 \begin{table}[t]
 \caption{Latency at batch 1, RTX 4090 Laptop GPU (fp16 network; clustering on CPU).}
@@ -278,20 +304,21 @@ Table~\ref{tab:speed} reports latency at batch size 1 on the training GPU. In fp
 \toprule
 Input & Network (ms / FPS) & + NMS (ms) & Lane clustering (ms) \\
 \midrule
-1120 & 71.9 / 13.9 & 72.8 & 242 \\
-896 & 43.0 / 23.3 & 43.3 & 195 \\
-672 & 24.9 / 40.2 & 25.1 & 190 \\
-518 & 13.9 / 72.0 & 14.2 & 182 \\
+1232 & 91.9 / 10.9 & 92.2 & 288 \\
+1120 & 73.7 / 13.6 & 74.1 & 301 \\
+896 & 43.6 / 22.9 & 44.0 & 203 \\
+672 & 25.1 / 39.8 & 25.4 & 195 \\
+518 & 14.0 / 71.2 & 14.4 & 204 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \section{Limitations}
-\textbf{Validation-set selection.} Checkpoints and the NMS threshold were selected on BDD100K validation images, as test labels are not public.
+\textbf{Validation-set selection.} Checkpoints, the NMS threshold and the lane operating points were selected on BDD100K validation images, as test labels are not public.
 
-\textbf{Remaining gaps.} Detection trails RMT-PPAD by 0.7 mAP@0.5 and drivable area trails UMT-Net by 1.0 mIoU. We take the latter figure as reported in later comparisons and could not check it against the original.
+\textbf{Remaining gaps.} Detection trails RMT-PPAD by 0.3 mAP@0.5, a margin close to run-to-run noise. Under RMT-PPAD's wide-lane protocol, lane accuracy trails it by 0.4. Drivable area trails UMT-Net by 1.0 mIoU. We take the latter figure as reported in later comparisons and could not check it against the original. Test-time augmentation with an extra 1232-pixel pass gave T83 the same 84.6 mAP@0.5. Flip augmentation, more scales and box voting did not improve on it.
 
-\textbf{Cross-dataset transfer.} Evaluated zero-shot with the official evaluators, the released model reaches only 14.2 F1 on CULane~\cite{culane} (precision 9.6, recall 27.7) and 1.1\% accuracy on TuSimple. The failure is structural rather than a matter of degree:
+\textbf{Cross-dataset transfer.} Evaluated zero-shot with the official evaluators, the T82 checkpoint reaches only 14.2 F1 on CULane~\cite{culane} (precision 9.6, recall 27.7) and 1.1\% accuracy on TuSimple. The failure is structural rather than a matter of degree:
 \begin{itemize}
 \item BDD100K annotates both edges of each painted marking, and its lane classes include crosswalks and curbs. The model therefore predicts 10.8 lanes per TuSimple image against 3.6 annotated.
 \item TuSimple's evaluator gives zero to any image with more than two extra predictions.
@@ -302,7 +329,7 @@ A single model across benchmarks needs a lane output that matches each dataset's
 \textbf{Speed.} The full model is not real-time on embedded hardware. A GPU-side or parametric lane decoder, and a smaller backbone, are required for deployment.
 
 \section{Conclusion}
-WATF-Net shows that a DINOv2-based multi-task network can set a new lane-line IoU on BDD100K while matching or exceeding most published detection and drivable-area results, trained on a single laptop GPU. The most effective changes were not architectural: correct drivable-area labels, input resolution, head-only re-alignment after each resolution step, and the right numerical format. We release the model and every artifact needed to reproduce these results, including the negative ones, so that later work can start from measured ground rather than from assumptions.
+WATF-Net shows that a DINOv2-based multi-task network can set a new lane-line IoU on BDD100K under both lane protocols in use, while matching or exceeding most published detection and drivable-area results, trained on a single laptop GPU. The most effective changes were not architectural: correct drivable-area labels, lane labels as wide as the ground truth they are scored against, input resolution, head-only re-alignment after each resolution step, and the right numerical format. We release the model and every artifact needed to reproduce these results, including the negative ones, so that later work can start from measured ground rather than from assumptions.
 
 \section*{Reproducibility}
 Code, the released checkpoint, raw evaluation outputs (JSON) and a notebook regenerating every table and figure are available at \url{https://github.com/<GITHUB_USER>/WATF-Net}.
@@ -315,7 +342,7 @@ Code, the released checkpoint, raw evaluation outputs (JSON) and a notebook rege
 \bibitem{twinlitenet} Q.-H. Che \emph{et al.}, ``TwinLiteNet: An efficient and lightweight model for driveable area and lane segmentation in self-driving cars,'' \emph{arXiv:2307.10705}, 2023.
 \bibitem{twinliteplus} Q.-H. Che \emph{et al.}, ``TwinLiteNet+: A stronger model for real-time drivable area and lane segmentation,'' \emph{arXiv}, 2024. % VERIFY arXiv number
 \bibitem{ayolom} J. Wang, Q. M. J. Wu, and N. Zhang, ``You only look at once for real-time and generic multi-task,'' \emph{IEEE Trans. Veh. Technol.}, 2024.
-\bibitem{rmtppad} ``RMT-PPAD: Real-time multi-task learning for panoptic perception in autonomous driving,'' \emph{arXiv}, 2025. % VERIFY authors and arXiv number
+\bibitem{rmtppad} J. Wang, Q. M. J. Wu, K. Suto, and N. Zhang, ``RMT-PPAD: Real-time multi-task learning for panoptic perception in autonomous driving,'' \emph{arXiv:2508.06529}, 2025.
 \bibitem{umtnet} ``UMT-Net,'' 2024. % VERIFY full citation; 94.1 drivable mIoU taken from later comparison tables
 \bibitem{dinov2} M. Oquab \emph{et al.}, ``DINOv2: Learning robust visual features without supervision,'' \emph{Trans. Mach. Learn. Res.}, 2024.
 \bibitem{dinov3} O. Sim\'eoni \emph{et al.}, ``DINOv3,'' \emph{arXiv:2508.10104}, 2025.
