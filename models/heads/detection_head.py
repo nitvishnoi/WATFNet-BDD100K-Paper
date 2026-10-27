@@ -31,7 +31,7 @@ class DetectionHead(nn.Module):
                  atss_topk: int = 9):
         super().__init__()
         self.num_classes = num_classes
-        # Trial 85: "iou" = fixed 0.5/0.4 IoU Matcher (every prior trial); "atss" = Adaptive
+        # atss: "iou" = fixed 0.5/0.4 IoU Matcher (every prior trial); "atss" = Adaptive
         # Training Sample Selection (Zhang et al. 2020): per GT, the atss_topk anchors closest to
         # its center on each level are candidates, positives = candidates with IoU >= mean+std of
         # the candidate IoUs and center inside the GT.
@@ -66,7 +66,7 @@ class DetectionHead(nn.Module):
 
     def compute_loss(self, targets: List[Dict[str, torch.Tensor]], head_outputs, anchors,
                       has_labels: torch.Tensor = None):
-        """has_labels: Trial 31 addition. A dataset like CULane has real lane
+        """has_labels: culane-mix addition. A dataset like CULane has real lane
         labels but NO detection annotations at all -- training on its empty
         `boxes` list as-is would silently teach the detector "zero objects
         exist here", which is false (CULane scenes have real, just-unlabeled,
@@ -76,7 +76,7 @@ class DetectionHead(nn.Module):
         used by LaneSegLoss/DrivableSegLoss."""
         if has_labels is not None:
             if not has_labels.any():
-                # Trial 31 diagnostic: cls_logits.sum() was directly observed
+                # culane-mix diagnostic: cls_logits.sum() was directly observed
                 # reaching magnitude ~1.6e7 on real CULane batches under fp16
                 # autocast (out-of-domain for this never-trained-on-CULane
                 # detection head) -- comfortably inside fp32's range but a

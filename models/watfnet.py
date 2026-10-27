@@ -102,7 +102,7 @@ class WATFNet(nn.Module):
             tversky_gamma=config.lane.tversky_gamma,
         )
         self.drivable_loss_fn = DrivableSegLoss(dice_weight=config.drivable.dice_weight)
-        # Trial 26: always constructed (a stateless wrapper of scalar
+        # lane-embed: always constructed (a stateless wrapper of scalar
         # hyperparameters), same pattern as lane_loss_fn existing regardless of
         # tversky_weight -- gating happens at call time in compute_loss via
         # `output.lane_embeddings is not None`, not by conditionally
@@ -114,7 +114,7 @@ class WATFNet(nn.Module):
             dist_weight=config.lane.embed_dist_weight,
             reg_weight=config.lane.embed_reg_weight,
         )
-        # Trial 39: always constructed (a stateless wrapper of scalar
+        # cves: always constructed (a stateless wrapper of scalar
         # hyperparameters, no learnable params of its own), same pattern as
         # embed_loss_fn/lane_loss_fn existing regardless of their own
         # weight -- gating happens at call time via `output.lane_embeddings
@@ -127,7 +127,7 @@ class WATFNet(nn.Module):
             sample_band_px=config.lane.cross_vehicle_sep_band,
             max_pairs_per_image=config.lane.cross_vehicle_sep_max_pairs,
         )
-        # Trial 28: never constructed when disabled (temporal_context_channels=0),
+        # temporal-ctx: never constructed when disabled (temporal_context_channels=0),
         # same "doesn't exist" convention as embed_conv -- no module, no
         # state_dict key, byte-identical forward path to every prior trial.
         self.temporal_aggregator = None
@@ -137,8 +137,8 @@ class WATFNet(nn.Module):
                 out_channels=config.lane.temporal_context_channels,
                 hidden_channels=config.lane.temporal_hidden_channels,
             )
-        # Trial 29: never constructed when disabled, same convention.
-        # (Trial 32 tried a per-class occupancy variant here -- reverted,
+        # detctx: never constructed when disabled, same convention.
+        # (detctx-perclass tried a per-class occupancy variant here -- reverted,
         # see detection_context_encoder.py's own docstring.)
         self.detection_context_encoder = None
         if config.lane.detection_context_channels > 0:
@@ -146,14 +146,14 @@ class WATFNet(nn.Module):
                 out_channels=config.lane.detection_context_channels,
                 hidden_channels=config.lane.detection_context_hidden_channels,
             )
-        # Trial 35: never constructed when disabled, same convention.
+        # lowlight: never constructed when disabled, same convention.
         self.low_light_enhancer = None
         if config.enhancer.hidden_channels > 0:
             self.low_light_enhancer = LowLightEnhancer(
                 cond_dim=config.condition.embed_dim,
                 hidden_channels=config.enhancer.hidden_channels,
             )
-        # Trial 38: never constructed when disabled, same convention.
+        # resa: never constructed when disabled, same convention.
         # Constructed LAST (a genuinely top-level module, not nested inside
         # lane_head) specifically so enabling it never shifts the RNG stream
         # for any other module's own random initialization -- confirmed
@@ -194,7 +194,7 @@ class WATFNet(nn.Module):
 
     def _compute_temporal_context(self, past_frames: torch.Tensor, condition: ConditionPrediction,
                                    has_temporal_context: Optional[torch.Tensor]) -> torch.Tensor:
-        """Trial 28: past_frames [B, K, 3, H, W] -- K real, UNLABELED frames
+        """temporal-ctx: past_frames [B, K, 3, H, W] -- K real, UNLABELED frames
         preceding BDD100K's labeled keyframe (see scripts/extract_temporal_frames.py).
         Runs the SAME backbone+pyramid (weight-shared, zero new params) on each
         past frame under torch.no_grad() -- detection_head/drivable_head/lane_head
@@ -206,7 +206,7 @@ class WATFNet(nn.Module):
         Hard no_grad, no escape hatch: letting gradient flow through K extra
         full DINOv2 passes would mean storing K extra backward graphs through
         this model's dominant memory cost -- a (1+K)x jump, not a knob to
-        expose casually (unlike Trial 18's --lane_context_allow_grad, which
+        expose casually (unlike drivctx-lane's --lane_context_allow_grad, which
         only gates a small head's gradient)."""
         B, K, _, Hf, Wf = past_frames.shape
         with torch.no_grad():
@@ -226,7 +226,7 @@ class WATFNet(nn.Module):
 
     def _compute_detection_context(self, detect_outputs: dict, anchors: list,
                                     out_hw: tuple, pyramid_hw: tuple) -> torch.Tensor:
-        """Trial 29: rasterizes the model's OWN detected boxes (matching real
+        """detctx: rasterizes the model's OWN detected boxes (matching real
         inference conditions exactly -- no train/inference mismatch from using
         ground-truth boxes instead) into a confidence-weighted occupancy map
         at the lane head's own spatial resolution, then projects it via
@@ -234,10 +234,10 @@ class WATFNet(nn.Module):
         torch.no_grad() (a hard geometric op -- NMS/thresholding has no useful
         gradient anyway, and this must not back-propagate into and perturb
         detection training, same reasoning as drivable-context's
-        detach-by-default from Trial 18); DetectionContextEncoder itself runs
+        detach-by-default from drivctx-lane); DetectionContextEncoder itself runs
         OUTSIDE that block and stays fully trainable.
 
-        (Trial 32 tried a per-class occupancy variant here -- reverted after
+        (detctx-perclass tried a per-class occupancy variant here -- reverted after
         it came back null-to-slightly-negative; see TRIAL_LOG.md row 32 and
         detection_context_encoder.py's own docstring.)"""
         Hp, Wp = pyramid_hw
@@ -265,7 +265,7 @@ class WATFNet(nn.Module):
         B, _, H, W = x.shape
         condition = self.condition_encoder(x)  # on the raw [0,1] image, resolution-agnostic
 
-        # Trial 35: enhancement runs AFTER condition classification (so
+        # lowlight: enhancement runs AFTER condition classification (so
         # weather/timeofday always sees the true scene) but BEFORE
         # normalization/backbone (so detection/lane/drivable all see the
         # corrected image) -- reuses condition.embedding, doesn't recompute it.
@@ -284,8 +284,8 @@ class WATFNet(nn.Module):
         finest = pyramid[0]
 
         # Fixed concat order [drivable_context, temporal_context, detection_context]
-        # -- newest appended last (Trial 28 established this rule for temporal
-        # after drivable, Trial 29 continues it). _adapt_resume_state_dict's
+        # -- newest appended last (temporal-ctx established this rule for temporal
+        # after drivable, detctx continues it). _adapt_resume_state_dict's
         # growth-transplant only ever needs to APPEND: every checkpoint this
         # project has produced so far has all three at 0, so growing to any
         # subset of them from here is a pure append. NOT safe for a
@@ -295,7 +295,7 @@ class WATFNet(nn.Module):
         context_parts = []
 
         if self.config.lane.drivable_context_channels > 0:
-            # Trial 18: drivable_head must compute first so its intermediate
+            # drivctx-lane: drivable_head must compute first so its intermediate
             # decoded feature can condition lane_head -- a real new data-flow
             # edge, not present when the flag is off (see LaneSegHead's docstring).
             drivable_logits, drivable_context = self.drivable_head(
@@ -317,7 +317,7 @@ class WATFNet(nn.Module):
             context_parts.append(self._compute_detection_context(detect_outputs, anchors, (H, W), finest.shape[2:]))
 
         context_feature = torch.cat(context_parts, dim=1) if context_parts else None
-        # Trial 38: RESA operates on a lane-specific copy of finest, taken
+        # resa: RESA operates on a lane-specific copy of finest, taken
         # AFTER drivable_head/_compute_temporal_context/_compute_detection_context
         # have already read the original -- those branches are unaffected.
         lane_finest = self.lane_resa(finest) if self.lane_resa is not None else finest
@@ -347,7 +347,7 @@ class WATFNet(nn.Module):
             {"boxes": b.to(output.lane_logits.device), "labels": l.to(output.lane_logits.device)}
             for b, l in zip(targets["boxes"], targets["box_labels"])
         ]
-        # Trial 31: has_det_labels -- a dataset like CULane has real lane
+        # culane-mix: has_det_labels -- a dataset like CULane has real lane
         # labels but no detection annotations at all (None -> all samples
         # have real labels, same convention as has_seg_labels below).
         has_det_labels = targets.get("has_det_labels")
@@ -362,7 +362,7 @@ class WATFNet(nn.Module):
             all_losses.update(self.embed_loss_fn(
                 output.lane_embeddings, targets["lane_instance_mask"], has_seg_labels
             ))
-            # Trial 39: reuses the SAME no-grad decode Trial 29's detection-
+            # cves: reuses the SAME no-grad decode detctx's detection-
             # context already computes (zero extra inference cost) -- a pure
             # geometric op, no useful gradient, same reasoning as
             # _compute_detection_context's own no_grad block.
@@ -374,7 +374,7 @@ class WATFNet(nn.Module):
             all_losses.update(self.cross_vehicle_sep_fn(
                 output.lane_embeddings, targets["lane_mask"], cv_detections, has_seg_labels
             ))
-        # Trial 31: has_drivable_labels -- split out from has_seg_labels since
+        # culane-mix: has_drivable_labels -- split out from has_seg_labels since
         # CULane has lane labels but no drivable-area annotation (previously
         # a single flag covered lane+drivable together, which every dataset
         # up to now happened to need identically).

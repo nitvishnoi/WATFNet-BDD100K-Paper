@@ -1,5 +1,5 @@
 """
-Self-supervised weather-consistency training for WATF-Net (Trial 3).
+Self-supervised weather-consistency training for WATF-Net (weather-consist).
 
 Directly answers the user's question about self-supervised learning: WATF-Net's
 task heads (detection/lane/drivable) are otherwise fully supervised from
@@ -8,7 +8,7 @@ new labels at all -- for each real training image, synthesize a photometrically
 weather-perturbed sibling (same scene, same objects/lanes/drivable-area, just
 different appearance) and penalize the model for predicting anything different
 between the two. This is the same technique validated on the (now paused)
-WAL-Former project (Trial23 there: a confirmed, real night/shadow accuracy
+WAL-Former project (its night/shadow run: a confirmed, real night/shadow accuracy
 improvement) and matches the user's own original WATF-Net proposal's
 "Counterfactual Weather Training" idea (#12: "the model should understand the
 scene is the same even though the image appearance changed").
@@ -19,7 +19,7 @@ clean and weather-perturbed branches' outputs are already pixel/anchor-aligned
 
 Stop-gradient (mean-teacher style) design from the start: the weather branch
 runs under torch.no_grad() and is used only as a frozen consistency TARGET.
-WAL-Former's own first attempt at this (its Trial23) OOM'd with both branches
+WAL-Former's own first attempt at this (its night/shadow run) OOM'd with both branches
 differentiable; using the lesson it already learned rather than re-discovering
 the same crash here.
 """

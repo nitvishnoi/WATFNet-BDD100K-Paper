@@ -15,7 +15,7 @@ code = lambda s: cells.append(nbf.v4.new_code_cell(s.strip()))
 md(r"""
 # WATF-Net: reproducing the BDD100K results
 
-This notebook reproduces the paper's results from the released checkpoint (Trial 82), and ends with an annotated driving video.
+This notebook reproduces the paper's results from the released checkpoint (det-1232), and ends with an annotated driving video.
 
 1. **Setup.** Environment, checkpoint and data checks.
 2. **The model.** Architecture summary and parameter count.
@@ -34,7 +34,7 @@ Run time on an RTX 4090 Laptop GPU is about 20 minutes with the defaults, or abo
 code(r"""
 FULL_EVAL = False       # True: re-run the full 10,000-image evaluation (~2 h per pass) instead of a subset
 SUBSET = 500            # validation images for the quick re-run when FULL_EVAL is False
-CHECKPOINT = "checkpoints/watfnet_trial82.pth"
+CHECKPOINT = "checkpoints/watfnet_det-1232.pth"
 DATA_ROOT = "data/bdd100k"
 VIDEO_DIR = "data/bdda_videos/validation/camera_videos"   # any folder of driving .mp4 clips works
 """)
@@ -73,7 +73,7 @@ md(r"""
   - **RetinaNet detection** of 10 classes.
   - **Lanes:** a binary lane-line mask, an 8-dimensional instance embedding, and a *detection-context* input built from the model's own detections.
   - **Drivable area:** 3 classes (background, direct, alternative).
-- **Input:** 1120×1120.
+- **Input:** 1232×1232.
 """)
 code(r"""
 from analysis.visualize import load_model, predict, draw, legend_bar, render_video, iter_video
@@ -91,17 +91,17 @@ md(r"""
 
 The protocol reproduces YOLOP's evaluation code, which later multi-task papers also use:
 
-- **Detection.** Car, bus, truck and train are merged into one "vehicle" class. We report AP@0.5 (101-point) and recall at confidence 0.1, in 1280×720 coordinates.
+- **Detection.** Car, bus, truck and train are merged into one "vehicle" class. We report AP@0.5 (101-point) and recall, in 1280×720 coordinates. Recall is the maximum along the precision-recall curve, which is what YOLOP's code returns.
 - **Drivable area.** Direct and alternative are merged; mIoU over {background, drivable} at 640×360, against BDD100K's official drivable maps.
 - **Lanes.** Ground-truth lines are drawn 2 px wide and resized to 640×360. Lane accuracy is lane-pixel recall, and IoU is that of the lane class.
 
-Running the evaluation here re-measures it. The released full-validation outputs (`results/trial82/*.json`) are what the paper's tables are built from.
+Running the evaluation here re-measures it. The released full-validation outputs (`results/det-1232/*.json`) are what the paper's tables are built from.
 """)
 code(r"""
-args = ["--checkpoint", CHECKPOINT, "--driv_rule", "binary", "--drivable_gt", "official", "--nms", "0.5",
-        "--det_mode", "vehicle", "--drivable_map_root", f"{DATA_ROOT}/drivable_maps/labels/val",
+args = ["--checkpoint", CHECKPOINT, "--driv_rule", "binary", "--drivable_gt", "official", "--nms", "0.45",
+        "--pre_nms_topk", "5000", "--det_mode", "vehicle", "--drivable_map_root", f"{DATA_ROOT}/drivable_maps/labels/val",
         "--group_by", "weather", "timeofday"]
-out_json = "results/trial82/bdd100k_val_full.json" if FULL_EVAL else f"results/trial82/bdd100k_val_first{SUBSET}.json"
+out_json = "results/det-1232/bdd100k_val_full.json" if FULL_EVAL else f"results/det-1232/bdd100k_val_first{SUBSET}.json"
 if FULL_EVAL or not Path(out_json).exists():
     extra = [] if FULL_EVAL else ["--max_val_samples", str(SUBSET)]
     t0 = time.time()
@@ -110,10 +110,10 @@ if FULL_EVAL or not Path(out_json).exists():
     print(r.stdout[r.stdout.find("=="):] if "==" in r.stdout else r.stderr[-3000:])
     print(f"({(time.time() - t0) / 60:.1f} min)")
 rerun = json.load(open(out_json))["results"]["ALL"]
-full = json.load(open("results/trial82/bdd100k_val_full.json"))["results"]
-lane_op = json.load(open("results/trial82/bdd100k_val_full_lane_t03_d2.json"))["results"]["ALL"]
+full = json.load(open("results/det-1232/bdd100k_val_full.json"))["results"]
+lane_op = json.load(open("results/det-1232/bdd100k_val_full_lane_t03_d2.json"))["results"]["ALL"]
 
-cols = {"vehicle_map50": "mAP@0.5", "vehicle_recall": "recall", "drivable_miou": "drivable mIoU",
+cols = {"vehicle_map50": "mAP@0.5", "vehicle_recall_max": "recall", "drivable_miou": "drivable mIoU",
         "lane_accuracy": "lane acc.", "lane_iou": "lane IoU", "drivable_3class_mean": "drivable 3-class"}
 tab = pd.DataFrame([{**{v: rerun[k] for k, v in cols.items()}, "images": rerun["n_images"]},
                     {**{v: full["ALL"][k] for k, v in cols.items()}, "images": full["ALL"]["n_images"]}],
@@ -123,13 +123,13 @@ tab.round(1)
 
 md("## 4. Comparison with published BDD100K multi-task models")
 code(r"""
-from scripts.make_figures import PUBLISHED, fig_comparison, fig_resolution, fig_conditions, DEV_PATH
+from scripts.make_figures import PUBLISHED, RMTPPAD_PROTOCOL, fig_comparison, fig_resolution, fig_conditions, DEV_PATH
 
 a = full["ALL"]
-rows = {k: v for k, v in PUBLISHED.items()}
-rows["WATF-Net, lane thr 0.5"] = {"map50": a["vehicle_map50"], "recall": a["vehicle_recall"], "drivable": a["drivable_miou"],
+rows = {k: {m: x for m, x in v.items() if m != "pub"} for k, v in PUBLISHED.items()}
+rows["WATF-Net, lane thr 0.5"] = {"map50": a["vehicle_map50"], "recall": a["vehicle_recall_max"], "drivable": a["drivable_miou"],
                                   "lane_acc": a["lane_accuracy"], "lane_iou": a["lane_iou"]}
-rows["WATF-Net, lane thr 0.3 +2px"] = {"map50": a["vehicle_map50"], "recall": a["vehicle_recall"], "drivable": a["drivable_miou"],
+rows["WATF-Net, lane thr 0.3 +2px"] = {"map50": a["vehicle_map50"], "recall": a["vehicle_recall_max"], "drivable": a["drivable_miou"],
                                        "lane_acc": lane_op["lane_accuracy"], "lane_iou": lane_op["lane_iou"]}
 cmp = pd.DataFrame(rows).T.rename(columns={"map50": "mAP@0.5", "recall": "recall", "drivable": "drivable mIoU",
                                            "lane_acc": "lane acc.", "lane_iou": "lane IoU"}).astype(float)
@@ -142,13 +142,24 @@ display(Image("paper/figures/fig_comparison.png"))
 """)
 md(r"""
 Published numbers are self-reported. Lane accuracy and IoU trade off through the binarization threshold, so WATF-Net is listed at two operating points. Threshold 0.3 with 2-pixel dilation is the point that matches YOLOPv2's reported accuracy.
+
+RMT-PPAD scores lanes differently: it dilates the 2 px test lanes to the ~8 px training width and re-runs the other models under those labels. Its lane numbers are therefore in a separate table.
+""")
+code(r"""
+rmt = json.load(open("results/det-1232/bdd100k_val_full_rmtppad_lane.json"))["results"]["ALL"]
+rows = dict(RMTPPAD_PROTOCOL)
+rows["WATF-Net (thr 0.2, +1px)"] = {"map50": rmt["vehicle_map50"], "recall": rmt["vehicle_recall_max"],
+                                    "drivable": rmt["drivable_miou"], "lane_acc": rmt["lane_accuracy"], "lane_iou": rmt["lane_iou"]}
+wide = pd.DataFrame(rows).T.rename(columns={"map50": "mAP@0.5", "drivable": "drivable mIoU",
+                                            "lane_acc": "lane acc.", "lane_iou": "lane IoU"}).astype(float)
+display(wide.style.format("{:.1f}").highlight_max(axis=0, props="font-weight:bold"))
 """)
 
 md(r"""
 ## 5. Development path
 
 Each stage of the lineage resumed from the previous one at a larger input. Detection rose at every step, with diminishing returns past 1008 px. Two protocol changes along the way are disclosed in the paper:
-- NMS changed from 0.6 to 0.5 from 896 px on.
+- NMS changed from 0.6 to 0.5 from 896 px on, and to 0.45 for the final 1232 px detection head.
 - Drivable-area labels switched from polygon rasterizations to BDD100K's official maps at 896 px.
 """)
 code(r"""
@@ -164,7 +175,7 @@ for k, v in full.items():
     if ":" in k and not k.endswith("undefined"):
         g, c = k.split(":", 1)
         recs.append({"group": g, "condition": c, "images": v["n_images"], "mAP@0.5": v["vehicle_map50"],
-                     "recall": v["vehicle_recall"], "drivable mIoU": v["drivable_miou"], "lane IoU": v["lane_iou"]})
+                     "recall": v["vehicle_recall_max"], "drivable mIoU": v["drivable_miou"], "lane IoU": v["lane_iou"]})
 cond = pd.DataFrame(recs).sort_values(["group", "images"], ascending=[False, False]).set_index(["group", "condition"])
 display(cond.round(1))
 fig_conditions(full, Path("paper/figures/fig_conditions.png"))
@@ -182,7 +193,7 @@ Batch size 1, measured with CUDA synchronization:
 The demo video below uses the binary lane mask, which needs no clustering.
 """)
 code(r"""
-r = subprocess.run([sys.executable, "analysis/benchmark_fps.py", "--checkpoint", CHECKPOINT, "--sizes", "1120", "672",
+r = subprocess.run([sys.executable, "analysis/benchmark_fps.py", "--checkpoint", CHECKPOINT, "--sizes", "1232", "672",
                     "--iters", "50", "--cpu_iters", "10"], capture_output=True, text=True)
 print(r.stdout if r.returncode == 0 else r.stderr[-3000:])
 """)
@@ -207,7 +218,7 @@ The fog example is a failure: the condition encoder reads it as clear weather at
 md(r"""
 ## 9. Limitations: cross-dataset transfer
 
-The same checkpoint evaluated zero-shot with the official CULane and TuSimple evaluators (`analysis/export_culane_predictions.py`, `analysis/eval_tusimple_official.py`):
+The driv-1120 checkpoint, evaluated zero-shot with the official CULane and TuSimple evaluators (`analysis/export_culane_predictions.py`, `analysis/eval_tusimple_official.py`):
 
 | Benchmark | Metric | WATF-Net (BDD100K-only) | Specialised SOTA |
 |---|---|---|---|

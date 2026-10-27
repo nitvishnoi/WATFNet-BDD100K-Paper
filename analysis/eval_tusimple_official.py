@@ -18,9 +18,9 @@ scores accuracy 0, FP 0, FN 1. Reported numbers are means over images.
 
 Usage:
     python analysis/eval_tusimple_official.py \\
-        --checkpoint checkpoints/trial82_drivhead_on81/epoch1.pth \\
+        --checkpoint checkpoints/driv-1120/epoch1.pth \\
         --tusimple_root data/tusimple \\
-        --output_json predictions/trial82_tusimple.json
+        --output_json predictions/driv-1120_tusimple.json
 """
 import argparse
 import json

@@ -31,7 +31,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--provenance", default="assets/demo.provenance.json")
     ap.add_argument("--video_dir", required=True)
-    ap.add_argument("--checkpoint", default="checkpoints/watfnet_trial82.pth")
+    ap.add_argument("--checkpoint", default="checkpoints/watfnet_det-1232.pth")
     ap.add_argument("--n", type=int, default=25)
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()

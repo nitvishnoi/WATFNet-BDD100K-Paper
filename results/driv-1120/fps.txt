@@ -1,4 +1,4 @@
-checkpoints/trial82_drivhead_on81/epoch1.pth  backbone=dinov2_base  GPU=NVIDIA GeForce RTX 4090 Laptop GPU
+checkpoints/driv-1120/epoch1.pth  backbone=dinov2_base  GPU=NVIDIA GeForce RTX 4090 Laptop GPU
 
 == 1120x1120  (99.3M params)
   forward fp32           mean   275.5 ms  p50   275.6  p95   277.5  ->    3.6 FPS

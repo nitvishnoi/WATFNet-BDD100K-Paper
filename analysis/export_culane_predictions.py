@@ -1,5 +1,5 @@
 """
-Trial 31, Track B: export WATF-Net's own lane predictions in CULane's native
+culane-mix, Track B: export WATF-Net's own lane predictions in CULane's native
 submission format, so they can be scored by the REAL official CULane
 evaluator (vendored from XingangPan/SCNN, already compiled at
 third_party/culane_evaluator/evaluate)
@@ -23,10 +23,10 @@ join logic).
 
 Usage:
     python analysis/export_culane_predictions.py \\
-        --checkpoint checkpoints/trial31_culane/best_model.pth \\
+        --checkpoint checkpoints/culane-mix/best_model.pth \\
         --culane_root data/culane \\
         --cluster_bandwidth 1.25 \\
-        --output_dir predictions/trial31_culane
+        --output_dir predictions/culane-mix
 """
 import argparse
 import sys

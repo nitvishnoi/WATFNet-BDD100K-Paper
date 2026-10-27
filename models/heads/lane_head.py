@@ -4,7 +4,7 @@ the YOLOP-style formulation referenced in the plan (rather than WAL-Former's
 CULane-specific Bezier/row-anchor lane representation, which doesn't apply to
 BDD100K's polyline label format).
 
-Trial 5 change (see IDEAS_BACKLOG.md): Trials 2-4 found detection kept improving
+lane-upsample change (see IDEAS_BACKLOG.md): the scaleup and weather-consist runs found detection kept improving
 with more data while lane IoU and drivable mIoU plateaued -- a likely reason is
 this head's original design (2 conv layers, then ONE bilinear interpolate
 straight from the pyramid's finest level, ~74x74 at the default 518x518 input
@@ -20,7 +20,7 @@ import torch.nn.functional as F
 
 
 class LaneSegHead(nn.Module):
-    """Trial 18 addition (IDEAS_BACKLOG.md item 16b): optional drivable-area
+    """drivctx-lane addition (IDEAS_BACKLOG.md item 16b): optional drivable-area
     context conditioning, disabled by default (context_channels=0 -- exact
     same architecture/forward path as every prior trial). When enabled,
     drivable_head's own intermediate decoded feature (same spatial
@@ -29,7 +29,7 @@ class LaneSegHead(nn.Module):
     (decode's 2 blocks + upsample's 2) to fuse lane- and drivable-relevant
     structure before committing to spatial upsampling. Motivation: no_line
     (BDD100K's near-empty-lane-mask category) has resisted five independent
-    techniques (Trials 8, 9, 16, 20, 21) -- this tests whether the model can
+    techniques (hardcat-sampling, 9, 16, 20, 21) -- this tests whether the model can
     infer lane position from its own drivable-area/road-edge understanding
     instead, the one mechanism-class not yet attempted."""
 
@@ -52,7 +52,7 @@ class LaneSegHead(nn.Module):
         )
         self.out_conv = nn.Conv2d(mid_channels, 1, 1)
 
-        # Trial 26 (IDEAS_BACKLOG.md, "per-lane instance F1" investigation):
+        # lane-embed (IDEAS_BACKLOG.md, "per-lane instance F1" investigation):
         # optional LaneNet-style (Neven et al. 2018) per-pixel instance
         # embedding branch, off a SECOND 1x1 conv sharing this head's own
         # decode/upsample trunk with out_conv -- a real shared representation,
@@ -70,7 +70,7 @@ class LaneSegHead(nn.Module):
         # (mean-shift, see analysis/culane_style_lane_f1.py), not a probability
         # map like out_conv.
         self.embedding_dim = embedding_dim
-        # Trial 27: Trial 26 confirmed a real (if ultimately self-correcting-
+        # embed-detach: lane-embed confirmed a real (if ultimately self-correcting-
         # by-epoch-8-at-full-scale) shared-trunk interference -- lane_bce/dice
         # rose through epoch 3-4 of the pre-launch smoke test as the embedding
         # loss's initially-large gradient pulled on decode/upsample, the same
@@ -81,15 +81,15 @@ class LaneSegHead(nn.Module):
         # Real tradeoff, not a strict improvement: embed_conv can no longer
         # ask the shared trunk to shape features that are ALSO good for
         # instance separation, only use whatever the segmentation-only
-        # objective already produces. False (default) reproduces Trial 26
+        # objective already produces. False (default) reproduces lane-embed
         # exactly.
         self.embed_detach_trunk = embed_detach_trunk
         if embedding_dim > 0:
             self.embed_conv = nn.Conv2d(mid_channels, embedding_dim, 1)
 
-        # Trial 48: optional CoordConv-style (Liu et al. 2018; as used for
+        # coordconv: optional CoordConv-style (Liu et al. 2018; as used for
         # instance separation in SOLO) embedding refiner. analysis/
-        # diagnose_missed_lanes.py on Trial 29 found 69.5% of missed GT lanes
+        # diagnose_missed_lanes.py on detctx found 69.5% of missed GT lanes
         # were fully covered by the binary mask but lost to clustering (merged
         # into a neighbour or split), and 79% of unmatched predictions overlap
         # a real lane -- instance separation, not localization, is the
@@ -111,7 +111,7 @@ class LaneSegHead(nn.Module):
             nn.init.zeros_(self.embed_refine[-1].weight)
             nn.init.zeros_(self.embed_refine[-1].bias)
 
-        # Trial 60: high-resolution DETAIL BRANCH (BiSeNet-style). DINOv2's 14px
+        # lane-detail: high-resolution DETAIL BRANCH (BiSeNet-style). DINOv2's 14px
         # patches mean every lane pixel's mask and embedding are upsampled from
         # features with no detail finer than ~3.5px (518 input), while lane paint
         # is 3-6px wide and BDD100K's twin lines sit a median 3.7px apart
@@ -122,7 +122,7 @@ class LaneSegHead(nn.Module):
         # instance embedding gain real pixel detail. Fusion is a zero-init
         # residual (identity at init apart from one extra bilinear resample); the
         # stem never touches the backbone, so detection's gradient path is
-        # unchanged (cf. Trials 34/35/48). 0 (default) = not constructed.
+        # unchanged (cf. grad-instab/lowlight/coordconv). 0 (default) = not constructed.
         self.detail_channels = detail_channels
         if detail_channels > 0:
             self.detail_stem = nn.Sequential(
@@ -168,13 +168,13 @@ class LaneSegHead(nn.Module):
                 xs = torch.linspace(-1, 1, w, device=embed_input.device, dtype=embed_input.dtype)
                 yy, xx = torch.meshgrid(ys, xs, indexing="ij")
                 coords = torch.stack([xx, yy]).unsqueeze(0).expand(b, -1, -1, -1)
-                # Trial 48b: the first launch went unstable at the end of warmup
+                # coordconv-relaunch: the first launch went unstable at the end of warmup
                 # (43.6% of epoch-2 batches skipped, every bad term in DETECTION,
-                # same signature as Trials 34/35) -- the refiner's unbounded
+                # same signature as grad-instab/lowlight) -- the refiner's unbounded
                 # residual and its gradient path through the shared trunk into
                 # the backbone. Fix: the refiner reads a detached copy of the
                 # trunk feature (its gradient stays inside embed_refine; the
-                # trunk gets exactly the identity-path gradient Trial 29 gave
+                # trunk gets exactly the identity-path gradient detctx gave
                 # it), and its correction is tanh-bounded to +/-1 per channel
                 # (trunk features are GroupNorm+GELU outputs, O(1)). Still exactly
                 # identity at init: tanh(0) = 0.
@@ -189,10 +189,10 @@ class LaneSegLoss(nn.Module):
     """BCE + soft Dice, a standard combination for imbalanced binary segmentation
     (lane pixels are a small minority of the image).
 
-    Trial 16 addition: optional focal-Tversky term (tversky_weight > 0,
+    lane-tversky addition: optional focal-Tversky term (tversky_weight > 0,
     disabled by default -- zero behavior change for every prior trial).
-    Motivation, distinct from Trials 8/9's already-null "more emphasis on the
-    same pixels" attempts: Trial 7/8's own diagnosis of `no_line`'s collapsed
+    Motivation, distinct from hardcat-sampling/hardcat-lossweight's already-null "more emphasis on the
+    same pixels" attempts: lane-categories/hardcat-sampling's own diagnosis of `no_line`'s collapsed
     IoU was that on near-empty ground-truth masks, a false positive inflates
     IoU's denominator far more than a false negative shrinks the numerator --
     i.e. the FAILURE MODE is asymmetric (FP-dominated), but plain BCE+Dice
@@ -200,8 +200,8 @@ class LaneSegLoss(nn.Module):
     positives and false negatives be weighted differently in the loss itself
     (alpha=beta=0.5 reduces to soft Dice); the focal exponent gamma further
     up-weights already-hard (low-Tversky-index) samples. This changes the
-    LOSS SHAPE, not the sampling distribution (Trial 8) or a per-sample scalar
-    multiplier on the same BCE+Dice shape (Trial 9) -- a genuinely different
+    LOSS SHAPE, not the sampling distribution (hardcat-sampling) or a per-sample scalar
+    multiplier on the same BCE+Dice shape (hardcat-lossweight) -- a genuinely different
     mechanism, testing whether the earlier "hard ceiling" reads were about the
     loss's blindness to this asymmetry specifically."""
 
@@ -223,14 +223,14 @@ class LaneSegLoss(nn.Module):
         rather than trained against an all-zero mask that would falsely teach
         "no lane here" for an unlabeled (not actually lane-free) image.
 
-        sample_weight: optional [B] float -- per-sample loss weight (Trial 9:
+        sample_weight: optional [B] float -- per-sample loss weight (hardcat-lossweight:
         upweighting hard categories like 'no_line' AT THE LOSS LEVEL, after
-        Trial 8 found upweighting them at the SAMPLING level didn't help).
+        hardcat-sampling found upweighting them at the SAMPLING level didn't help).
         Normalized to mean 1 over the batch so the overall loss scale (and
         therefore the effective LR) stays comparable to the unweighted case."""
         if has_labels is not None:
             if not has_labels.any():
-                # Trial 31: force the reduction to fp32 before *0.0 -- closes
+                # culane-mix: force the reduction to fp32 before *0.0 -- closes
                 # a latent inf*0.0=nan risk under fp16 autocast (see
                 # detection_head.py's identical fix for the concrete
                 # magnitude observed on real data).
@@ -372,7 +372,7 @@ class DiscriminativeEmbeddingLoss(nn.Module):
                 dist_terms.append(F.relu(2 * self.delta_d - pair_dist[off_diag]).pow(2).mean())
 
         if not var_terms:
-            # Trial 31: fp32-safe zero, same rationale as LaneSegLoss above.
+            # culane-mix: fp32-safe zero, same rationale as LaneSegLoss above.
             zero = (embeddings.float().sum() * 0.0).to(embeddings.dtype)
             return {"embed_var": zero, "embed_dist": zero, "embed_reg": zero, "embed_total": zero}
 
