@@ -1,5 +1,5 @@
 """
-CULane lane-detection dataset loader for WATF-Net, Trial 31.
+CULane lane-detection dataset loader for WATF-Net, culane-mix.
 
 Reads the user's existing local copy of the official CULane release (already
 extracted and used for the paused, separate WAL-Former project) --

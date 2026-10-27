@@ -1,13 +1,13 @@
 """
-Trial 35 (the SAE paper's "Proposed Extension" section, now actually built):
+lowlight (the SAE paper's "Proposed Extension" section, now actually built):
 learned low-light enhancement module targeting the Night condition gap
-specifically (Trial 29's Night true per-lane F1 trails published CULane
+specifically (detctx's Night true per-lane F1 trails published CULane
 accuracy by only 2.02 points -- the smallest gap of any evaluated condition
 besides the two already matched/exceeded, see TRIAL_LOG.md row 29).
 
 Motivation: this project's two prior attempts at the Night gap both ADDED
 synthetic photometric degradation to training images (Flare7K++ compositing,
-Trial 30 flat-probability and Trial 33 night-only) -- both came back
+flare-flat flat-probability and flare-night night-only) -- both came back
 null-to-negative (TRIAL_LOG.md rows 30/33), including on Night itself. This
 module takes the mechanistically opposite approach: explicitly learn to
 REMOVE or normalize degradation before the shared backbone ever sees the
@@ -48,7 +48,7 @@ flowing to every upstream layer on the very next forward/backward pass.
 cleanly (skip=11/23676, normal baseline) but epoch 2 jumped to 56.7%
 skipped batches and epoch 3 cascaded to ~100% within its first ~60% --
 the exact same `detect_classification`-goes-non-finite signature as
-Trial 31/34's own instabilities, and the ONLY new variable versus Trial
+culane-mix/grad-instab's own instabilities, and the ONLY new variable versus Trial
 29's proven-stable recipe was this module. Root cause candidate: gain/
 offset were architecturally UNBOUNDED before the final `.clamp(0, 1)` --
 once conv_out's weight takes its first nonzero step (which can be a

@@ -1,5 +1,5 @@
 """
-Trial 28: temporal video-context aggregation for WATF-Net's lane head.
+temporal-ctx: temporal video-context aggregation for WATF-Net's lane head.
 
 BDD100K's 100,000 labeled images are each the 10th-second keyframe of a real
 40-second/30fps video clip (confirmed against BDD100K's own documentation) --
@@ -13,7 +13,7 @@ no amount of memory reveals paint that was never there in any frame.
 This module aggregates K past frames' already-extracted finest pyramid
 feature (weight-shared backbone+pyramid, see WATFNet._compute_temporal_context)
 into a single spatial context tensor, fed into LaneSegHead via the same
-context_channels mechanism Trial 18's drivable-context conditioning already
+context_channels mechanism drivctx-lane's drivable-context conditioning already
 uses -- no changes needed to LaneSegHead itself.
 """
 import torch

@@ -71,7 +71,7 @@ def split_by_curve_residual(mask: np.ndarray, max_width: float = 12.0, inlier_px
     """Curve+width model misfit as a merge detector. If one quadratic can't
     explain the instance (stroke width from residuals > max_width px), it
     likely holds two lanes that touch or converge (36% of remaining cluster
-    errors are merges of DISTINCT lanes, Trial 50). RANSAC: repeatedly fit a
+    errors are merges of DISTINCT lanes, culane-gt-view). RANSAC: repeatedly fit a
     curve to a random subset, take its inliers (< inlier_px), fit the
     remainder with a second curve; accept the best split only if both parts
     have >= min_pixels and are each thin (width <= max_width). Otherwise the

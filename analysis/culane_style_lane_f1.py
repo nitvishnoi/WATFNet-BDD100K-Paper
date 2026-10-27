@@ -39,7 +39,7 @@ target width via the same `dilate_binary` used in the whole-image diagnostic,
 for direct methodological continuity with that result.
 
 Usage:
-    python analysis/culane_style_lane_f1.py --checkpoint checkpoints/trial15_dinov2base_continued/best_model.pth
+    python analysis/culane_style_lane_f1.py --checkpoint checkpoints/dinov2b-cont/best_model.pth
 """
 import argparse
 import sys
@@ -105,7 +105,7 @@ def predicted_instances_embedding(pred_mask: np.ndarray, embeddings: np.ndarray,
                                    bandwidth: float, min_pixels: int = MIN_COMPONENT_PIXELS,
                                    rng: np.random.Generator = None, n_jobs: int = -1,
                                    split_gap: int = 0, split_min_pixels: int = 0) -> list:
-    """Trial 26: embedding-based replacement for predicted_instances() -- mean-
+    """lane-embed: embedding-based replacement for predicted_instances() -- mean-
     shift clustering over foreground-pixel embeddings, no fixed K, using
     LaneSegHead's optional embedding branch instead of connected-components on
     the raw binary mask. embeddings: [D, H, W], already at pred_mask's
@@ -144,7 +144,7 @@ def predicted_instances_embedding(pred_mask: np.ndarray, embeddings: np.ndarray,
     try:
         ms.fit(fit_feats)
     except ValueError:
-        # Trial 32: hit once in ~6,360 images across every trial this
+        # detctx-perclass: hit once in ~6,360 images across every trial this
         # session (bin_seeding's grid-binned candidate seeds can all land
         # outside `bandwidth` of every actual point, for some embedding
         # distributions) -- bin_seeding=False uses every point as its own
@@ -229,12 +229,12 @@ def _init_score_worker():
 
 
 def _merge_twin_gt(gt_masks: list, iou_thresh: float = 0.5) -> list:
-    """CULane-convention GT view (Trial 50, reported ALONGSIDE the strict
+    """CULane-convention GT view (culane-gt-view, reported ALONGSIDE the strict
     metric, never instead of it). BDD100K often traces one painted marking as
     two parallel polylines (both edges, or both lines of a double line);
     analysis/diagnose_missed_lanes.py found 57.6% of GT lanes have such a
     "twin" whose dilated mask overlaps at IoU>=0.5, and twin merges were 42%
-    of all missed lanes on Trial 29. CULane annotates ONE line per marking.
+    of all missed lanes on detctx. CULane annotates ONE line per marking.
     Groups lanes connected by IoU>=iou_thresh (union-find) and unions each
     group into one instance. Applied to BOTH GT and predictions (the model was
     trained on BDD100K's convention and often does emit both edges -- merging
@@ -295,7 +295,7 @@ def _score_one_image(gt_polylines, pred_np, emb_np, line_thickness, kernel_size,
 
 def _score_one_image_v2(gt_polylines, prob, emb, drivable, boxes, pp, line_thickness, kernel_size,
                         cluster_bandwidth, seed, split_gap, split_min_pixels, merge_twin_gt, lane_thresh):
-    """Trial 63: like _score_one_image, but instance extraction goes through
+    """postproc-v2: like _score_one_image, but instance extraction goes through
     analysis/postprocess_v2.instances_v2 with the probability map (and optional
     drivable mask / vehicle boxes) so the ten --pp techniques can act on it."""
     from analysis.postprocess_v2 import instances_v2
@@ -324,7 +324,7 @@ def evaluate_culane_f1(model, dataset, loader, device: str, kernel_size: int,
                         ens_model=None) -> dict:
     """workers: 0 (default) runs the original serial loop below, byte-for-byte
     unchanged (mean-shift subsample RNG unseeded, as in every result logged
-    through Trial 46). workers >= 1 routes each image's CPU work through
+    through serial-eval). workers >= 1 routes each image's CPU work through
     _score_one_image with a per-image seeded RNG (seed = dataset index), so
     results are identical for any worker count -- workers=1 inline, >1 via a
     process pool while the GPU keeps producing the next batches. Mean-shift
@@ -444,7 +444,7 @@ def _evaluate_culane_f1_pooled(model, dataset, loader, device, kernel_size, line
             else:
                 lane_prob = output.lane_logits.sigmoid()
             if ms_sizes:
-                # Trial 53: multi-scale lane-probability averaging. Extra passes at other
+                # lane-multiscale: multi-scale lane-probability averaging. Extra passes at other
                 # input sizes, probabilities resized back to this resolution and averaged;
                 # instance embeddings still come from the main-resolution pass only.
                 probs = [lane_prob]
@@ -566,7 +566,7 @@ def main():
     ap.add_argument("--cluster_bandwidth", type=float, default=None,
                      help="Mean-shift bandwidth for embedding clustering. None derives "
                           "1.5 * cfg.lane.embed_delta_v from the checkpoint's own saved config -- "
-                          "a STARTING GUESS ONLY, not validated. For trial26_embed, a real "
+                          "a STARTING GUESS ONLY, not validated. For lane-embed, a real "
                           "bandwidth sweep (0.5 to 2.5) found the formula's 0.75 badly "
                           "over-segments (precision 0.538, recall 0.794); the actual optimum was "
                           "1.25 (F1 64.1%%->75.3%% on the full val set) -- converged cluster "
@@ -610,7 +610,7 @@ def main():
                      help="Skip the first N val images (e.g. report on val[1000:] when val[:1000] was "
                           "used for checkpoint/setting selection).")
     ap.add_argument("--pp", type=str, default="{}",
-                     help="Trial 63: JSON dict of post-processing techniques (analysis/postprocess_v2.py), "
+                     help="postproc-v2: JSON dict of post-processing techniques (analysis/postprocess_v2.py), "
                           'e.g. \'{"hyst_lo": 0.3}\'. Needs --workers>=2.')
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
@@ -627,8 +627,8 @@ def main():
     print(f"Loaded checkpoint from epoch {ckpt['epoch']} -- "
           f"{len(missing)} missing keys, {len(unexpected)} unexpected keys")
 
-    # Trial 26: auto-detect from the checkpoint's own saved config -- old
-    # checkpoints (embedding_dim==0, e.g. Trial 17's reference-best) keep
+    # lane-embed: auto-detect from the checkpoint's own saved config -- old
+    # checkpoints (embedding_dim==0, e.g. pre-embed-best's reference-best) keep
     # using connected-components automatically, so the existing 48.9% F1
     # baseline stays byte-reproducible.
     import json as _json

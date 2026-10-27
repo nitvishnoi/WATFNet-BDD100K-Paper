@@ -2,9 +2,9 @@
 Drivable-area segmentation head for WATF-Net V1 -- 3-class per-pixel
 classification (background / direct / alternative), matching BDD100K's own
 official drivable-area protocol. Same FCN-decoder shape as the lane head,
-including Trial 5's added learned upsampling stage (see lane_head.py's
+including lane-upsample's added learned upsampling stage (see lane_head.py's
 docstring for the rationale -- detection kept improving with more data in
-Trials 2-4 while both segmentation heads plateaued).
+the scaleup and weather-consist runs while both segmentation heads plateaued).
 """
 import torch
 import torch.nn as nn
@@ -29,7 +29,7 @@ class DrivableSegHead(nn.Module):
         )
         self.out_conv = nn.Conv2d(mid_channels, num_classes, 1)
 
-        # Trial 67: the head only ever saw the FINEST pyramid level, while drivable
+        # driv-multiscale: the head only ever saw the FINEST pyramid level, while drivable
         # area is a large-region task that needs global context ("is this whole
         # region road?") -- the published leaders (UMT-Net, YOLOPv2) use multi-scale
         # necks. Project each of the coarser pyramid levels, upsample to the finest
@@ -43,8 +43,8 @@ class DrivableSegHead(nn.Module):
             self.ms_fuse = nn.Conv2d(mid_channels, mid_channels, 3, padding=1)
             nn.init.zeros_(self.ms_fuse.weight)
             nn.init.zeros_(self.ms_fuse.bias)
-        # Trial 67: high-res detail branch for road EDGES (same design as
-        # LaneSegHead's Trial 60 branch): conv stem on the raw normalized image at
+        # driv-multiscale: high-res detail branch for road EDGES (same design as
+        # LaneSegHead's lane-detail branch): conv stem on the raw normalized image at
         # 1/2 resolution, zero-init residual fusion after the learned upsample. 0 = off.
         self.detail_channels = detail_channels
         if detail_channels > 0:
@@ -62,7 +62,7 @@ class DrivableSegHead(nn.Module):
 
     def forward(self, finest_feature: torch.Tensor, out_hw: tuple, return_intermediate: bool = False,
                 coarse_features=None, image: torch.Tensor = None):
-        """return_intermediate: Trial 18 addition -- also returns decode's own
+        """return_intermediate: drivctx-lane addition -- also returns decode's own
         output (pre-upsample, same spatial resolution as finest_feature since
         decode is stride-1/padding-1 throughout), for LaneSegHead's optional
         drivable-area context conditioning (see WATFNet.forward). Default False
@@ -85,7 +85,7 @@ class DrivableSegHead(nn.Module):
 class DrivableSegLoss(nn.Module):
     def __init__(self, dice_weight: float = 0.0):
         super().__init__()
-        # Trial 67: soft-Dice on the BINARY drivable probability p(direct)+p(alt),
+        # driv-multiscale: soft-Dice on the BINARY drivable probability p(direct)+p(alt),
         # the quantity the published BDD100K drivable mIoU scores. 0 = off.
         self.dice_weight = dice_weight
 
@@ -95,7 +95,7 @@ class DrivableSegLoss(nn.Module):
         annotations; an all-zero/background mask would be false, not just missing)."""
         if has_labels is not None:
             if not has_labels.any():
-                # Trial 31: fp32-safe zero, same rationale as detection_head.py.
+                # culane-mix: fp32-safe zero, same rationale as detection_head.py.
                 zero = (logits.float().sum() * 0.0).to(logits.dtype)
                 return {"drivable_ce": zero, "drivable_total": zero}
             logits = logits[has_labels]

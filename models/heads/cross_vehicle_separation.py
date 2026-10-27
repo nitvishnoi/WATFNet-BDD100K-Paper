@@ -1,26 +1,26 @@
 """
-Trial 39: Cross-Vehicle Embedding Separation (CVES) -- a genuinely original
+cves: Cross-Vehicle Embedding Separation (CVES) -- a genuinely original
 mechanism designed for this project, not borrowed from any published
 lane-detection method.
 
 Motivation, combining two things this project has independently confirmed
 but never combined: (1) other vehicles' lateral positions are a real
-geometric cue for lane structure -- Trial 29's detection-context
+geometric cue for lane structure -- detctx's detection-context
 conditioning improved every evaluated condition, concentrated hardest on
 Crowded (+1.4pp) and Curve (+0.9pp), exactly the categories where multiple
 vehicles are simultaneously visible; (2) the instance-embedding space
-(Trial 26's LaneNet-style branch) is this project's current bottleneck, and
-it is UNDER-CONSTRAINED, not under-capacity -- Trials 36/37 showed that
+(lane-embed's LaneNet-style branch) is this project's current bottleneck, and
+it is UNDER-CONSTRAINED, not under-capacity -- embed-reinit/embed-warmup showed that
 simply giving it more raw dimensions to work with made clustering
 substantially WORSE, not better (two independent confirmations, -13pp+),
 meaning the problem is the STRUCTURE the embedding space learns, not how
 much of it there is. Crowded and Curve remain the two LARGEST true-per-
-lane-F1 gaps to published accuracy even in Trial 29, the best result so far.
+lane-F1 gaps to published accuracy even in detctx, the best result so far.
 
 Mechanism: at training time, take the model's OWN currently-decoded vehicle
-boxes (reuses the exact same no-grad decode already computed for Trial 29's
+boxes (reuses the exact same no-grad decode already computed for detctx's
 detection-context, zero extra inference cost, and the SAME already-
-calibrated score threshold from Trial 12). For each pair of laterally-
+calibrated score threshold from score-calib). For each pair of laterally-
 adjacent, simultaneously-visible vehicles (consecutive by x-center), their
 midpoint x-position at a representative y-band is a free, weak, zero-extra-
 label hint that a lane boundary likely passes between them -- two vehicles

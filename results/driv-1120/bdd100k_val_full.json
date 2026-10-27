@@ -1,8 +1,8 @@
 {
-  "checkpoint": "checkpoints/watfnet_trial82.pth",
+  "checkpoint": "checkpoints/watfnet_driv-1120.pth",
   "img_size": 1120,
   "args": {
-    "checkpoint": "checkpoints/watfnet_trial82.pth",
+    "checkpoint": "checkpoints/watfnet_driv-1120.pth",
     "data_root": "data/bdd100k",
     "img_size": null,
     "ms_sizes": [],
@@ -21,7 +21,7 @@
       "weather",
       "timeofday"
     ],
-    "json_out": "results/trial82/bdd100k_val_full.json",
+    "json_out": "results/driv-1120/bdd100k_val_full.json",
     "device": "cuda"
   },
   "results": {

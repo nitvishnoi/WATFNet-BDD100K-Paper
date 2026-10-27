@@ -47,6 +47,7 @@ class BDD100KDataset(PerceptionDatasetBase):
         skip_samples: int = 0,
         merge_twin_instances: bool = False,
         drivable_map_root: Optional[str] = None,
+        lane_line_thickness: int = 3,
     ):
         self._max_samples = max_samples
         self._skip_samples = skip_samples
@@ -54,7 +55,8 @@ class BDD100KDataset(PerceptionDatasetBase):
                           flare_compositor=flare_compositor, flare_always=flare_always,
                           flare_night_only=flare_night_only,
                           merge_twin_instances=merge_twin_instances,
-                          drivable_map_root=drivable_map_root)
+                          drivable_map_root=drivable_map_root,
+                          lane_line_thickness=lane_line_thickness)
 
     def _load_samples(self) -> List[dict]:
         root = Path(self.root)

@@ -11,12 +11,16 @@ PUBLISHED with, so our numbers sit in the same tables as prior work:
     - lane lines: test lanes drawn 2px wide at 1280x720, resized to 640x360
       (linear + threshold, as their loader does); "accuracy" = lane-pixel recall
       (lineAccuracy), IoU of the lane class
+  RMT-PPAD lane protocol (Wang et al. 2025): the same 2px test lanes dilated
+    with a 7x7 elliptical kernel to the ~8px training width (--lane_gt_dilate 7);
+    RMT-PPAD reports its lane numbers at threshold 0.9 and re-scores YOLOP,
+    HybridNets, YOLOPX and A-YOLOM under these labels
   BDD100K paper protocol (Yu et al. CVPR 2020, Table 5):
     - drivable area: per-class IoU for direct and alternative, and their mean
 
 Our model runs at its own square input; predictions are resized to the
 protocol's resolution. Lane pixels = our lane probability > 0.5 (optionally
-multi-scale averaged, as in the Trial 53 recipe).
+multi-scale averaged, as in the lane-multiscale recipe).
 """
 import argparse
 import sys
@@ -50,9 +54,11 @@ def box_iou(a, b):
 
 def ap50_and_recall(records, n_gt, recall_conf=0.1):
     """records: list of (score, is_tp). YOLOv5-style: 101-point interpolated AP,
-    recall read off the PR curve at confidence recall_conf."""
+    recall read off the PR curve at confidence recall_conf, and the maximum recall
+    over the curve -- what YOLOP's evaluate.py actually returns (r[:, r.mean(0).argmax()];
+    its pr_score = 0.1 is defined but unused) and what RMT-PPAD reports."""
     if not records or n_gt == 0:
-        return 0.0, 0.0
+        return 0.0, 0.0, 0.0
     rec = np.array(sorted(records, key=lambda r: -r[0]))
     conf, tp = rec[:, 0], rec[:, 1]
     tpc = np.cumsum(tp)
@@ -64,17 +70,30 @@ def ap50_and_recall(records, n_gt, recall_conf=0.1):
     mpre = np.flip(np.maximum.accumulate(np.flip(mpre)))
     x = np.linspace(0, 1, 101)
     ap = float(np.trapezoid(np.interp(x, mrec, mpre), x))
-    return ap, r_at
+    return ap, r_at, float(recall[-1])
 
 
-def vehicle_decode(head, head_outputs, anchors, score_thresh=0.001, nms_thresh=0.6, max_det=300):
-    """Trial 65: decoding for SINGLE-CLASS vehicle evaluation. head.decode() keeps
+def nms_vote(boxes, scores, thresh, max_det=300, vote=False):
+    """NMS; with vote=True each kept box becomes the IoU*score-weighted mean of every
+    candidate overlapping it above thresh (YOLOv5 merge-NMS), which pools the
+    localization of boxes from several TTA passes instead of discarding them."""
+    from torchvision.ops import nms, box_iou as _box_iou
+    keep = nms(boxes, scores, thresh)[:max_det]
+    if not vote or not keep.numel():
+        return boxes[keep], scores[keep]
+    w = _box_iou(boxes[keep], boxes)
+    w = (w > thresh) * w * scores[None]
+    return (w @ boxes) / w.sum(1, keepdim=True), scores[keep]
+
+
+def vehicle_decode(head, head_outputs, anchors, score_thresh=0.001, nms_thresh=0.6, max_det=300,
+                   pre_nms_topk=0, vote=False):
+    """vehicle-decode: decoding for SINGLE-CLASS vehicle evaluation. head.decode() keeps
     a box only if its overall top class is a vehicle and runs NMS per class, so a
     car box whose 'person' score is marginally higher is lost and car/truck
     duplicates on one object both survive. Here each box is scored by its best
     VEHICLE class and NMS runs across vehicle classes jointly."""
     from torchvision.models.detection._utils import BoxCoder
-    from torchvision.ops import nms
     coder = BoxCoder(weights=(1.0, 1.0, 1.0, 1.0))
     scores_all = head_outputs["cls_logits"].sigmoid()[..., list(VEHICLE_IDS)]
     res = []
@@ -83,14 +102,34 @@ def vehicle_decode(head, head_outputs, anchors, score_thresh=0.001, nms_thresh=0
         sc = scores_all[b].max(dim=-1).values
         k = sc > score_thresh
         boxes, sc = boxes[k], sc[k]
+        if pre_nms_topk and sc.numel() > pre_nms_topk:
+            # NMS cost grows with the square of the candidate count; at score_thresh 0.001
+            # it dominated evaluation time (~0.3 s/image)
+            top = sc.topk(pre_nms_topk).indices
+            boxes, sc = boxes[top], sc[top]
         if sc.numel():
-            keep = nms(boxes, sc, nms_thresh)[:max_det]
-            boxes, sc = boxes[keep], sc[keep]
+            boxes, sc = nms_vote(boxes, sc, nms_thresh, max_det, vote)
         res.append((boxes, sc))
     return res
 
 
-def lane_gt_640(polylines, W0, H0):
+def confusion(gt, pred, n):
+    """n x n confusion counts [gt, pred]; np.bincount is ~50x faster than np.add.at on full masks."""
+    return np.bincount(gt.ravel().astype(np.int64) * n + pred.ravel(), minlength=n * n).reshape(n, n)
+
+
+def fourier_lowpass(prob, cutoff):
+    """prob: (B, H, W). Keep the low spatial frequencies of each map, H(f) = exp(-f^2 / 2 cutoff^2)
+    with f in cycles/pixel, which removes jagged edges and speckle while keeping the smooth lane
+    curves. A Gaussian rather than a hard cutoff avoids ringing around the thin lane lines."""
+    H, W = prob.shape[-2:]
+    fy = torch.fft.fftfreq(H, device=prob.device)[:, None]
+    fx = torch.fft.rfftfreq(W, device=prob.device)[None, :]
+    gain = torch.exp(-(fx ** 2 + fy ** 2) / (2 * cutoff ** 2))
+    return torch.fft.irfft2(torch.fft.rfft2(prob.float()) * gain, s=(H, W)).clamp(0, 1)
+
+
+def lane_gt_640(polylines, W0, H0, dilate=0):
     m = np.zeros((NATIVE_H, NATIVE_W), np.uint8)
     sx, sy = NATIVE_W / W0, NATIVE_H / H0
     for p in polylines:
@@ -98,6 +137,8 @@ def lane_gt_640(polylines, W0, H0):
             continue
         q = np.column_stack([np.asarray(p)[:, 0] * sx, np.asarray(p)[:, 1] * sy]).round().astype(np.int32)
         cv2.polylines(m, [q.reshape(-1, 1, 2)], False, 255, 2)
+    if dilate:
+        m = cv2.dilate(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (dilate, dilate)))
     m = cv2.resize(m, (SEG_W, SEG_H), interpolation=cv2.INTER_LINEAR)
     return (m > 1).astype(np.uint8)
 
@@ -122,15 +163,27 @@ def main():
     ap.add_argument("--max_val_samples", type=int, default=None)
     ap.add_argument("--batch_size", type=int, default=8)
     ap.add_argument("--det_mode", default="top_class", choices=["top_class", "vehicle"],
-                    help="top_class = head.decode (original); vehicle = vehicle-aware decoding (Trial 65)")
+                    help="top_class = head.decode (original); vehicle = vehicle-aware decoding (vehicle-decode)")
     ap.add_argument("--det_tta", type=int, nargs="*", default=[],
                     help="extra input sizes for detection TTA (boxes pooled, then NMS)")
     ap.add_argument("--nms", type=float, default=0.6, help="detection NMS IoU threshold")
+    ap.add_argument("--det_vote", action="store_true",
+                    help="box voting (merge-NMS): kept boxes average the overlapping candidates' coordinates")
+    ap.add_argument("--det_flip", action="store_true", help="detection TTA: add the horizontally flipped image")
+    ap.add_argument("--pre_nms_topk", type=int, default=0,
+                    help="keep only the k highest-scoring candidates per image before NMS (0 = all)")
     ap.add_argument("--driv_rule", default="argmax", choices=["argmax", "binary"],
                     help="binary = drivable iff p(direct)+p(alt) > p(bg) for the binary metric")
     ap.add_argument("--driv_ms", type=int, nargs="*", default=[], help="extra sizes for drivable prob averaging")
     ap.add_argument("--lane_thresh", type=float, default=0.5)
     ap.add_argument("--lane_dilate", type=int, default=0, help="dilate the predicted lane mask by k px (640x360)")
+    ap.add_argument("--lane_gt_dilate", type=int, default=0,
+                    help="dilate the 2px GT lanes at 1280x720 with a k x k ellipse (RMT-PPAD protocol: 7)")
+    ap.add_argument("--lane_fft_cutoff", type=float, default=0.0,
+                    help="smooth the lane probability map with a Gaussian low-pass in the 2D Fourier domain "
+                         "before thresholding; cutoff in cycles/pixel at 640x360 (0 = off, Nyquist = 0.5)")
+    ap.add_argument("--lane_sweep", type=float, nargs="*", default=[],
+                    help="also report overall lane accuracy / IoU at each of these thresholds")
     ap.add_argument("--drivable_gt", default="polygons", choices=["polygons", "official"],
                     help="official = BDD100K's released drivable maps (labels/<split>/<name>_drivable_id.png, "
                          "0 bg / 1 direct / 2 alternative), which published work evaluates against. "
@@ -163,6 +216,7 @@ def main():
                          "lane": np.zeros((2, 2), np.int64),    # [gt, pred]
                          "d2": np.zeros((2, 2), np.int64), "d3": np.zeros((3, 3), np.int64)}
         return acc[name]
+    sweep_cm = [np.zeros((2, 2), np.int64) for _ in args.lane_sweep]
     gidx = 0
     with torch.no_grad():
         for batch in tqdm(loader, desc="published-protocol eval"):
@@ -174,11 +228,15 @@ def main():
                 prob = prob + F.interpolate(o.lane_logits.sigmoid(), size=prob.shape[-2:], mode="bilinear",
                                             align_corners=False)
             prob = prob / (1 + len(args.ms_sizes))
-            lane_p = F.interpolate(prob, size=(SEG_H, SEG_W), mode="bilinear", align_corners=False)
-            lane_p = (lane_p[:, 0] > args.lane_thresh).cpu().numpy().astype(np.uint8)
+            lane_prob = F.interpolate(prob, size=(SEG_H, SEG_W), mode="bilinear", align_corners=False)[:, 0]
+            if args.lane_fft_cutoff:
+                lane_prob = fourier_lowpass(lane_prob, args.lane_fft_cutoff)
+            lane_p = (lane_prob > args.lane_thresh).cpu().numpy().astype(np.uint8)
+            lane_sw = [(lane_prob > t).cpu().numpy().astype(np.uint8) for t in args.lane_sweep]
             if args.lane_dilate:
                 kk = np.ones((2 * args.lane_dilate + 1,) * 2, np.uint8)
                 lane_p = np.stack([cv2.dilate(m, kk) for m in lane_p])
+                lane_sw = [np.stack([cv2.dilate(m, kk) for m in lp]) for lp in lane_sw]
             dprob = F.softmax(out.drivable_logits, 1)
             for sz in args.driv_ms:
                 o = model(F.interpolate(img, size=(sz, sz), mode="bilinear", align_corners=False))
@@ -189,21 +247,27 @@ def main():
             driv_p = dprob.argmax(1).cpu().numpy()
             driv_bin = ((dprob[:, 1] + dprob[:, 2]) > dprob[:, 0]).cpu().numpy() if args.driv_rule == "binary" \
                 else (driv_p > 0)
-            if args.det_mode == "vehicle" or args.det_tta:
-                from torchvision.ops import nms as _nms
+            if args.det_mode == "vehicle" or args.det_tta or args.det_flip:
+                dec = dict(nms_thresh=args.nms, pre_nms_topk=args.pre_nms_topk, vote=args.det_vote)
                 per = [[(bx * torch.tensor([NATIVE_W / S, NATIVE_H / S] * 2, device=bx.device), sc)]
                        for bx, sc in vehicle_decode(model.detection_head, out.detection_head_outputs,
-                                                    out.detection_anchors, nms_thresh=args.nms)]
+                                                    out.detection_anchors, **dec)]
                 for sz in args.det_tta:
                     o = model(F.interpolate(img, size=(sz, sz), mode="bilinear", align_corners=False))
                     for b, (bx, sc) in enumerate(vehicle_decode(model.detection_head, o.detection_head_outputs,
-                                                                o.detection_anchors)):
+                                                                o.detection_anchors, **dec)):
                         per[b].append((bx * torch.tensor([NATIVE_W / sz, NATIVE_H / sz] * 2, device=bx.device), sc))
+                if args.det_flip:
+                    o = model(img.flip(-1))
+                    for b, (bx, sc) in enumerate(vehicle_decode(model.detection_head, o.detection_head_outputs,
+                                                                o.detection_anchors, **dec)):
+                        bx = torch.stack([S - bx[:, 2], bx[:, 1], S - bx[:, 0], bx[:, 3]], 1)
+                        per[b].append((bx * torch.tensor([NATIVE_W / S, NATIVE_H / S] * 2, device=bx.device), sc))
                 veh = []
                 for parts in per:
                     bx = torch.cat([p[0] for p in parts]); sc = torch.cat([p[1] for p in parts])
                     if sc.numel():
-                        keep = _nms(bx, sc, 0.6)[:300]; bx, sc = bx[keep], sc[keep]
+                        bx, sc = nms_vote(bx, sc, args.nms, 300, args.det_vote)
                     veh.append((bx.cpu().numpy(), sc.cpu().numpy()))
                 dets = None
             else:
@@ -217,9 +281,11 @@ def main():
                 with __import__("PIL").Image.open(s["img_path"]) as im:
                     W0, H0 = im.size
                 # lanes
-                g = lane_gt_640(s["lane_polylines"], W0, H0)
+                g = lane_gt_640(s["lane_polylines"], W0, H0, args.lane_gt_dilate)
                 for bk in bks:
-                    np.add.at(bk["lane"], (g.ravel(), lane_p[b].ravel()), 1)
+                    bk["lane"] += confusion(g, lane_p[b], 2)
+                for cm, lp in zip(sweep_cm, lane_sw):
+                    cm += confusion(g, lp[b], 2)
                 # drivable
                 if args.drivable_gt == "official":
                     off = cv2.imread(str(Path(args.drivable_map_root) / f"{Path(s['img_path']).stem}_drivable_id.png"),
@@ -228,8 +294,8 @@ def main():
                 else:
                     gd = drivable_gt_640(s["drivable_polygons"], W0, H0)
                 for bk in bks:
-                    np.add.at(bk["d3"], (gd.ravel(), driv_p[b].ravel()), 1)
-                    np.add.at(bk["d2"], ((gd > 0).ravel().astype(int), driv_bin[b].ravel().astype(int)), 1)
+                    bk["d3"] += confusion(gd, driv_p[b], 3)
+                    bk["d2"] += confusion(gd > 0, driv_bin[b].astype(np.int64), 2)
                 # detection (vehicle class only), native coords
                 gtb = np.array([bx for bx, l in zip(s["boxes"], s["box_labels"]) if l in VEHICLE_IDS],
                                dtype=np.float64).reshape(-1, 4)
@@ -259,10 +325,11 @@ def main():
     iou = lambda cm: np.diag(cm) / (cm.sum(0) + cm.sum(1) - np.diag(cm) + 1e-12)
 
     def metrics(bk):
-        ap50, rec = ap50_and_recall(bk["det"], bk["n_gt"])
+        ap50, rec, rec_max = ap50_and_recall(bk["det"], bk["n_gt"])
         d2, d3 = iou(bk["d2"]), iou(bk["d3"])
         return {"n_images": bk["n_img"], "n_gt_vehicles": bk["n_gt"],
                 "vehicle_map50": 100 * ap50, "vehicle_recall": 100 * rec,
+                "vehicle_recall_max": 100 * rec_max,
                 "drivable_miou": 100 * d2.mean(),
                 "lane_accuracy": 100 * bk["lane"][1, 1] / max(bk["lane"][1].sum(), 1),
                 "lane_iou": 100 * iou(bk["lane"])[1],
@@ -270,6 +337,8 @@ def main():
                 "drivable_3class_mean": 100 * (d3[1] + d3[2]) / 2}
 
     results = {k: metrics(v) for k, v in acc.items()}
+    sweep = {f"{t:g}": {"lane_accuracy": 100 * cm[1, 1] / max(cm[1].sum(), 1), "lane_iou": 100 * iou(cm)[1]}
+             for t, cm in zip(args.lane_sweep, sweep_cm)}
     m = results["ALL"]
     n_gt_veh = m["n_gt_vehicles"]
     ap50, rec = m["vehicle_map50"] / 100, m["vehicle_recall"] / 100
@@ -277,9 +346,13 @@ def main():
     d2, d3 = iou(acc["ALL"]["d2"]), iou(acc["ALL"]["d3"])
     print(f"\n== {args.checkpoint} @ {S}" + (f" + ms {args.ms_sizes}" if args.ms_sizes else "") + f" ({gidx} val images)")
     print("YOLOP-family protocol:")
-    print(f"  vehicle detection  mAP50={100 * ap50:.1f}  recall@0.1={100 * rec:.1f}  (n_gt={n_gt_veh})")
+    print(f"  vehicle detection  mAP50={100 * ap50:.1f}  recall@0.1={100 * rec:.1f}  "
+          f"recall(max, YOLOP/RMT-PPAD)={m['vehicle_recall_max']:.1f}  (n_gt={n_gt_veh})")
     print(f"  drivable (binary)  mIoU={100 * d2.mean():.1f}  (bg {100 * d2[0]:.1f}, drivable {100 * d2[1]:.1f})")
-    print(f"  lane (2px GT)      accuracy={100 * lane_acc:.1f}  IoU={100 * lane_iou:.1f}")
+    print(f"  lane (2px GT{f', dilated {args.lane_gt_dilate}' if args.lane_gt_dilate else ''})  "
+          f"accuracy={100 * lane_acc:.1f}  IoU={100 * lane_iou:.1f}")
+    for t, r in sweep.items():
+        print(f"    lane @ thr {t:<5} accuracy={r['lane_accuracy']:.1f}  IoU={r['lane_iou']:.1f}")
     print("BDD100K paper protocol:")
     print(f"  drivable 3-class   direct={100 * d3[1]:.1f}  alternative={100 * d3[2]:.1f}  mean={100 * (d3[1] + d3[2]) / 2:.1f}")
     for g in args.group_by:
@@ -292,7 +365,8 @@ def main():
         import json
         Path(args.json_out).parent.mkdir(parents=True, exist_ok=True)
         with open(args.json_out, "w") as f:
-            json.dump({"checkpoint": args.checkpoint, "img_size": S, "args": vars(args), "results": results}, f, indent=2)
+            json.dump({"checkpoint": args.checkpoint, "img_size": S, "args": vars(args), "results": results,
+                       **({"lane_sweep": sweep} if sweep else {})}, f, indent=2)
         print(f"wrote {args.json_out}")
 
 

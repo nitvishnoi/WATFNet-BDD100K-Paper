@@ -30,7 +30,7 @@ TIMEOFDAY_CLASSES = ["daytime", "night", "dawn/dusk", "undefined"]
 WEATHER_INDEX = {c: i for i, c in enumerate(WEATHER_CLASSES)}
 TIMEOFDAY_INDEX = {c: i for i, c in enumerate(TIMEOFDAY_CLASSES)}
 
-# Trial 26: BDD100K lane/* sub-categories excluded from the per-instance
+# lane-embed: BDD100K lane/* sub-categories excluded from the per-instance
 # embedding-loss ground truth (datasets/base.py::_rasterize_lane_instance_mask)
 # -- checked against real data (200 val labels): "crosswalk" objects average
 # 2.38 poly2d points, short line-segment-shaped strokes like everything else
@@ -83,14 +83,14 @@ class PerceptionDatasetBase(Dataset):
         self.lane_line_thickness = lane_line_thickness
         self.lane_instance_exclude_categories = lane_instance_exclude_categories
         self.merge_twin_instances = merge_twin_instances
-        # Trial 69: BDD100K's OFFICIAL drivable maps (<root>/<name>_drivable_id.png,
+        # drivmap-896: BDD100K's OFFICIAL drivable maps (<root>/<name>_drivable_id.png,
         # 0 bg / 1 direct / 2 alternative). Our poly2d rasterization draws Bezier 'C'
         # control points as straight corners and agrees with the official maps at
         # only 95.0% binary IoU (direct 93.8%) on 300 val images -- an error larger
         # than the gap to the published leaders, who train and evaluate on these
         # maps. None = original polygon rasterization.
         self.drivable_map_root = drivable_map_root
-        # Trial 33: Trial 30's flat per-image flare probability applied
+        # flare-night: flare-flat's flat per-image flare probability applied
         # uniformly across ALL conditions, including daytime scenes where
         # real lens flare is physically rare -- diluting whatever signal a
         # night-targeted version might give. When True, maybe_apply() below
@@ -176,7 +176,7 @@ class PerceptionDatasetBase(Dataset):
 
     def _rasterize_lane_instance_mask(self, polylines: List[np.ndarray],
                                        categories: Optional[List[str]] = None) -> np.ndarray:
-        """Trial 26: sibling to _rasterize_lane_mask, but each polyline gets a
+        """lane-embed: sibling to _rasterize_lane_mask, but each polyline gets a
         UNIQUE instance id (1..C) instead of a shared binary value -- ground
         truth for LaneSegHead's optional embedding branch
         (models/heads/lane_head.py::DiscriminativeEmbeddingLoss). Additive-only:
@@ -210,9 +210,9 @@ class PerceptionDatasetBase(Dataset):
         return mask
 
     def _twin_group_ids(self, polylines: List[np.ndarray]) -> List[int]:
-        """Trial 61: BDD100K often traces one painted marking as two parallel
+        """lane-twins: BDD100K often traces one painted marking as two parallel
         polylines (both edges / both lines of a double line) -- 57.6% of GT lanes
-        have such a "twin", a median 3.7px apart at 518 (Trial 50). As separate
+        have such a "twin", a median 3.7px apart at 518 (culane-gt-view). As separate
         instances they ask the discriminative loss to pull apart embeddings the
         model physically can't resolve. Group polylines whose CULane-width-dilated
         masks overlap at IoU>=0.5 (exactly the eval's own twin rule) under one
@@ -312,7 +312,7 @@ class PerceptionDatasetBase(Dataset):
             "boxes": torch.from_numpy(boxes).float(),          # [M, 4], VARIABLE length
             "box_labels": torch.from_numpy(box_labels).long(),  # [M],   VARIABLE length
             "lane_mask": torch.from_numpy(lane_mask).long(),    # [H, W]
-            # Trial 26: 0=background, 1..C=instance id -- ground truth for
+            # lane-embed: 0=background, 1..C=instance id -- ground truth for
             # LaneSegHead's optional embedding branch. Always populated (even
             # when embedding_dim==0 and nothing reads it) -- same convention
             # as every other always-present condition/category field below.
@@ -327,7 +327,7 @@ class PerceptionDatasetBase(Dataset):
             # lane/drivable loss terms entirely rather than training against a wrong
             # empty mask.
             "has_seg_labels": torch.tensor(sample.get("has_seg_labels", True), dtype=torch.bool),
-            # Trial 31: has_seg_labels above now specifically means "has LANE
+            # culane-mix: has_seg_labels above now specifically means "has LANE
             # labels" -- these two are the analogous flags for the other two
             # tasks, split out because CULane is the first dataset with real
             # lane labels but NO drivable-area or detection annotations (the

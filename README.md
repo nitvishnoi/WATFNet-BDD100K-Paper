@@ -23,34 +23,50 @@ Finally, it is designed to be practical and reproducible: the code, checkpoint, 
 
 ## Results
 
-Full BDD100K validation set (10,000 images), YOLOP-family protocol. Values are reported only when the original paper provides them; otherwise the table shows N/A.
+Full BDD100K validation set (10,000 images). Two lane protocols are in use in the literature, and their lane numbers can't be compared with each other, so each gets its own table.
+
+**YOLOP-family protocol** (2 px test lanes). Values are reported only when the original paper provides them; otherwise the table shows N/A.
 
 | Method | Vehicle mAP@0.5 | Recall | Drivable mIoU | Lane accuracy | Lane IoU |
 |---|---:|---:|---:|---:|---:|
 | YOLOP (Aug 2021) | 76.5 | 89.2 | 91.5 | 70.5 | 26.2 |
-| HybridNets (Mar 2022) | 77.3 | **92.8** | 90.5 | 85.4 | 31.6 |
+| HybridNets (Mar 2022) | 77.3 | 92.8 | 90.5 | 85.4 | 31.6 |
 | YOLOPv2 (Aug 2022) | 83.4 | 91.1 | 93.2 | 87.3 | 27.2 |
-| TwinLiteNet (Jul 2023) | N/A | N/A | 91.3 | N/A | 31.1 |
-| A-YOLOM (n) (Oct 2023) | 78.0 | N/A | 90.5 | N/A | 28.2 |
-| UMT-Net (Dec 2024) | 79.6 | N/A | **94.1** | N/A | N/A |
-| TwinLiteNet+ (Mar 2024) | N/A | N/A | 92.9 | N/A | 34.2 |
-| RMT-PPAD (Aug 2025) | **84.9** | **95.4** | 92.6 | 84.7 | 56.8 |
-| **WATF-Net**, lane threshold 0.5 | 84.2 | 92.3 | 93.1 | 61.8 | **39.1** |
-| **WATF-Net**, lane threshold 0.3 + 2 px | 84.2 | 92.3 | 93.1 | **87.6** | 27.0 |
+| TwinLiteNet (Jul 2023) | N/A | N/A | 91.3 | 77.8 | 31.1 |
+| A-YOLOM (n) (Oct 2023) | 78.0 | 85.3 | 90.5 | 81.3 | 28.2 |
+| UMT-Net (Dec 2024) | 79.6 | 92.4 | **94.1** | 77.1 | 28.5 |
+| TwinLiteNet+ (Mar 2024) | N/A | N/A | 92.9 | 81.9 | 34.2 |
+| RMT-PPAD (Aug 2025) | **84.9** | 95.4 | 92.6 | see below | see below |
+| **WATF-Net**, lane threshold 0.5 | 84.6 | **96.5** | 93.1 | 76.7 | **38.0** |
+| **WATF-Net**, lane threshold 0.3 + 2 px | 84.6 | **96.5** | 93.1 | **90.7** | 24.2 |
 
-- **RMT-PPAD reports higher lane IoU (56.8) and lane accuracy (84.7)** under the same YOLOP-family protocol, while WATF-Net is strongest at the YOLOPv2-style accuracy operating point with 87.6 accuracy.
-- **Detection** beats YOLOPv2 and all earlier models, but trails RMT-PPAD by 0.7.
-- **Drivable area** is level with YOLOPv2 (−0.1) and 1.0 below UMT-Net.
-- **Lane accuracy and IoU trade off** through the binarization threshold. At YOLOPv2's operating point we report 87.6 accuracy (vs 87.3) at 27.0 IoU (vs 27.2).
-- **BDD100K's own 3-class drivable IoU:** 79.2, against the dataset paper's 72.2.
+**RMT-PPAD protocol** (test lanes dilated to the ~8 px training width). Every row except ours was re-run by the RMT-PPAD authors.
+
+| Method | Vehicle mAP@0.5 | Recall | Drivable mIoU | Lane accuracy | Lane IoU |
+|---|---:|---:|---:|---:|---:|
+| YOLOP | 76.4 | 88.5 | 89.0 | 79.8 | 44.0 |
+| HybridNets | 77.2 | 93.5 | 91.0 | 82.7 | 52.0 |
+| YOLOPX | 83.3 | 93.7 | 90.9 | 79.1 | 52.1 |
+| A-YOLOM (n) | 78.0 | 85.3 | 90.5 | 77.2 | 45.6 |
+| A-YOLOM (s) | 81.1 | 86.9 | 91.0 | 80.7 | 49.7 |
+| RMT-PPAD | **84.9** | 95.4 | 92.6 | **84.7** | 56.8 |
+| **WATF-Net**, lane threshold 0.2 + 1 px | 84.6 | **96.5** | **93.1** | 84.3 | **58.2** |
+
+- **Lane IoU is the best published under both protocols:** 38.0 vs 34.2 (TwinLiteNet+), and 58.2 vs 56.8 (RMT-PPAD).
+- **Detection** beats YOLOPv2 and all earlier models, but trails RMT-PPAD by 0.3. **Recall** (96.5) is the highest reported.
+- **Drivable area** is ahead of RMT-PPAD, level with YOLOPv2 (−0.1), and 1.0 below UMT-Net.
+- **Lane accuracy and IoU trade off** through the binarization threshold. Under RMT-PPAD's protocol we trail its lane accuracy by 0.4.
+- **Recall** is the maximum along the precision-recall curve, which is what YOLOP's evaluation code actually returns (it defines a 0.1 confidence but doesn't use it). Read at confidence 0.1, ours is 91.9.
+- **BDD100K's own 3-class drivable IoU:** 79.3, against the dataset paper's 72.2.
 
 Results per weather and time of day, inference speed, and the full list of what did *not* work are in the paper and the notebook.
 
 ### Honest limitations
 
-- **Validation-set selection.** BDD100K has no public test labels for these tasks. Checkpoints and the NMS threshold were selected on the first 2,000 validation images.
-- **Cross-dataset transfer.** Zero-shot on official CULane the model scores 14.2 F1, and on TuSimple 1.1% accuracy. BDD100K annotates both edges of every marking (plus crosswalks and curbs), so the model predicts ~11 "lanes" per image where CULane and TuSimple expect 3 to 5.
-- **Speed.** The network runs at 13.9 FPS (fp16, 1120 px) on an RTX 4090 Laptop GPU. Lane-instance clustering on the CPU caps end-to-end speed at about 3 to 5 FPS. The binary lane mask used in the demo needs no clustering.
+- **Validation-set selection.** BDD100K has no public test labels for these tasks. Checkpoints up to `driv-1120` were selected on the first 2,000 validation images; the `det-1232` epoch, the NMS threshold (0.45) and the wide-lane operating point on the first 500.
+- **Rebuilt wide-lane labels.** RMT-PPAD distributes its dilated lane masks separately. We rebuild them from the BDD100K polylines with the 7×7 elliptical kernel its paper describes, so our wide-lane numbers may differ slightly from a run on its masks.
+- **Cross-dataset transfer** (measured on `driv-1120`). Zero-shot on official CULane the model scores 14.2 F1, and on TuSimple 1.1% accuracy. BDD100K annotates both edges of every marking (plus crosswalks and curbs), so the model predicts ~11 "lanes" per image where CULane and TuSimple expect 3 to 5.
+- **Speed.** The network runs at 10.9 FPS (fp16, 1232 px) and 39.8 FPS at 672 px on an RTX 4090 Laptop GPU. Lane-instance clustering on the CPU caps end-to-end speed at about 3 to 5 FPS. The binary lane mask used in the demo needs no clustering.
 
 ## Quick start
 
@@ -66,7 +82,7 @@ Run the model on one image:
 ```python
 import cv2
 from analysis.visualize import load_model, predict, draw
-model, cfg = load_model("checkpoints/watfnet_trial82.pth")
+model, cfg = load_model("checkpoints/watfnet_det-1232.pth")
 rgb = cv2.cvtColor(cv2.imread("frame.jpg"), cv2.COLOR_BGR2RGB)
 pred = predict(model, rgb)           # boxes, labels, scores, lane mask, drivable map, weather, time of day
 cv2.imwrite("out.jpg", cv2.cvtColor(draw(rgb, pred), cv2.COLOR_RGB2BGR))
@@ -83,11 +99,11 @@ Every frame's predictions are logged in [`assets/demo.provenance.json`](assets/d
 
 ```bash
 python scripts/verify_demo.py --provenance assets/demo.provenance.json --video_dir <folder with the clips> --n 25
-# checkpoint sha256 84d56806f259a6e9...  -> MATCH
+# checkpoint sha256 72248d4626905b1c...  -> MATCH
 # VERIFIED: every sampled frame reproduces from the checkpoint
 ```
 
-Released checkpoint SHA-256: `84d56806f259a6e95e9fe80fc9d59bbeff471e8d48a0438a5b60ffd5522ee03b`.
+Released checkpoint (`det-1232`, release v1.1) SHA-256: `72248d4626905b1c5fd7bd71c6f1be53ad68fc87a737f20bbeaeb1a40071317b`. The previous release, `driv-1120`, stays available as v1.0.
 
 The clips are from the BDD-A driving-video release. They are used for this demo only and are not part of any reported metric, but they may share source footage with BDD100K training images. To see the model on footage it has certainly never seen, run it on your own:
 
@@ -100,24 +116,27 @@ python scripts/demo_video.py --videos my_dashcam.mp4 --out assets/my_demo.mp4
 | What | Command | Time (RTX 4090 Laptop) |
 |---|---|---|
 | Data layout | `BDD100K_ZIP_DIR=~/Downloads bash scripts/setup_data.sh` | minutes |
-| Every number, table and figure | `bash scripts/reproduce_eval.sh` | ~4.5 h |
+| Every number, table and figure | `bash scripts/reproduce_eval.sh` | ~5 h |
 | Everything, interactively, plus the demo video | `notebooks/WATF-Net_reproduce.ipynb` | ~20 min on a subset, ~4.5 h on full val |
-| Train from scratch (13 stages) | `bash scripts/train_lineage.sh` | ~70 GPU-hours |
+| Train from scratch (15 stages) | `bash scripts/train_lineage.sh` | ~78 GPU-hours |
 
 **Data.** You need the BDD100K 100k images, the per-image JSON labels and the official drivable maps, from [bdd-data.berkeley.edu](https://bdd-data.berkeley.edu) (BDD100K license). Training also mixes in [DAWN](https://data.mendeley.com/datasets/766ygrbt8y/3) adverse-weather images.
 
-**Training.** The released model is the end of a 13-stage lineage:
+**Training.** The released model is the end of a 15-stage lineage:
 - 518 px: pretrained DINOv2-base, the lane instance-embedding branch, then detection-context conditioning.
 - A resolution ladder from 672 to 1120 px.
 - A switch to BDD100K's official drivable-area maps at 896 px.
 - A drivable-head-only re-alignment after each resolution step.
+- Lane head only, on 7 px lanes (~8 px at 1280×720) with a focal-Tversky term (`lane-7px`).
+- Detection head only, at 1232 px (`det-1232`).
 
 `scripts/train_lineage.sh` holds every stage's exact arguments and resumes where it stopped. Bit-exact reproduction is not guaranteed (cuDNN non-determinism); expect results within run-to-run noise.
 
 **Evaluation protocol** (`analysis/bdd_published_protocols.py`), reproducing YOLOP's evaluation code:
-- **Detection:** car, bus, truck and train merged into "vehicle"; AP@0.5 (101-point) and recall at confidence 0.1, in 1280×720.
+- **Detection:** car, bus, truck and train merged into "vehicle"; AP@0.5 (101-point) and recall (maximum along the PR curve, detections down to confidence 0.001), in 1280×720.
 - **Drivable area:** direct and alternative merged; mIoU over {background, drivable} at 640×360.
 - **Lanes:** ground-truth lines drawn 2 px wide at 1280×720, resized to 640×360. Accuracy = lane-pixel recall; IoU of the lane class.
+- **RMT-PPAD lane protocol:** the same 2 px lanes dilated with a 7×7 ellipse (`--lane_gt_dilate 7`).
 
 ## Repository layout
 
