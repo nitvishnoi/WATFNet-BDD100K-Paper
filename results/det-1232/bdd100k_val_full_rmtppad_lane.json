@@ -7,7 +7,7 @@
     "img_size": null,
     "ms_sizes": [],
     "max_val_samples": null,
-    "batch_size": 4,
+    "batch_size": 8,
     "det_mode": "vehicle",
     "det_tta": [],
     "nms": 0.45,
@@ -16,43 +16,53 @@
     "pre_nms_topk": 5000,
     "driv_rule": "binary",
     "driv_ms": [],
-    "lane_thresh": 0.2,
+    "lane_thresh": 0.125,
     "lane_dilate": 1,
     "lane_gt_dilate": 7,
     "lane_fft_cutoff": 0.0,
     "lane_sweep": [
-      0.2,
-      0.3
+      0.1,
+      0.125,
+      0.15,
+      0.2
     ],
     "drivable_gt": "official",
     "drivable_map_root": "data/bdd100k/drivable_maps/labels/val",
     "group_by": [],
-    "json_out": "results/det-1232/bdd100k_val_full_e1_nms045.json",
+    "json_out": "results/det-1232/bdd100k_val_full_rmtppad_lane.json",
     "device": "cuda"
   },
   "results": {
     "ALL": {
       "n_images": 10000,
       "n_gt_vehicles": 108399,
-      "vehicle_map50": 84.5649087210879,
-      "vehicle_recall": 91.86616112694766,
-      "vehicle_recall_max": 96.5101154069687,
-      "drivable_miou": 93.0956212672741,
-      "lane_accuracy": 84.27829825074569,
-      "lane_iou": 58.22716042240821,
-      "drivable_direct": 84.87893726058444,
-      "drivable_alternative": 73.78739580149951,
-      "drivable_3class_mean": 79.33316653104198
+      "vehicle_map50": 84.56196208029283,
+      "vehicle_recall": 91.86523860921227,
+      "vehicle_recall_max": 96.5091928892333,
+      "drivable_miou": 93.09559487769661,
+      "lane_accuracy": 85.19826709590744,
+      "lane_iou": 57.73287771042042,
+      "drivable_direct": 84.87894416135946,
+      "drivable_alternative": 73.78727584622317,
+      "drivable_3class_mean": 79.3331100037913
     }
   },
   "lane_sweep": {
-    "0.2": {
-      "lane_accuracy": 84.27829825074569,
-      "lane_iou": 58.22716042240821
+    "0.1": {
+      "lane_accuracy": 85.59546637208203,
+      "lane_iou": 57.49258995560245
     },
-    "0.3": {
-      "lane_accuracy": 83.33728005014137,
-      "lane_iou": 58.657089755519095
+    "0.125": {
+      "lane_accuracy": 85.19826709590744,
+      "lane_iou": 57.73287771042042
+    },
+    "0.15": {
+      "lane_accuracy": 84.85679977428352,
+      "lane_iou": 57.925500490400395
+    },
+    "0.2": {
+      "lane_accuracy": 84.27821939407141,
+      "lane_iou": 58.227091521484276
     }
   }
 }

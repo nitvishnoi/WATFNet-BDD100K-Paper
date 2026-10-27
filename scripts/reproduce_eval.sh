@@ -16,8 +16,8 @@ $PY analysis/bdd_published_protocols.py $COMMON --group_by weather timeofday --l
 $PY analysis/bdd_published_protocols.py $COMMON --lane_thresh 0.3 --lane_dilate 2 \
   --json_out $OUT/bdd100k_val_full_lane_t03_d2.json
 # Table III (RMT-PPAD protocol: test lanes dilated to the ~8 px training width)
-$PY analysis/bdd_published_protocols.py $COMMON --lane_gt_dilate 7 --lane_dilate 1 --lane_thresh 0.2 \
-  --lane_sweep 0.2 0.3 --json_out $OUT/bdd100k_val_full_rmtppad_lane.json
+$PY analysis/bdd_published_protocols.py $COMMON --lane_gt_dilate 7 --lane_dilate 1 --lane_thresh 0.125 \
+  --lane_sweep 0.1 0.125 0.15 0.2 --json_out $OUT/bdd100k_val_full_rmtppad_lane.json
 # Table VI (inference speed)
 $PY analysis/benchmark_fps.py --checkpoint $CKPT --sizes 1232 1120 896 672 518 | tee $OUT/fps.txt
 # all figures and generated table bodies

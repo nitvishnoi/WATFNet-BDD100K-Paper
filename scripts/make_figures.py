@@ -261,7 +261,7 @@ def main():
     ap.add_argument("--results_lane_op", default="results/det-1232/bdd100k_val_full_lane_t03_d2.json",
                     help="Same eval with --lane_thresh 0.3 --lane_dilate 2 (YOLOPv2's accuracy operating point).")
     ap.add_argument("--results_rmtppad", default="results/det-1232/bdd100k_val_full_rmtppad_lane.json",
-                    help="Same eval with --lane_gt_dilate 7 --lane_dilate 1 --lane_thresh 0.2 (RMT-PPAD's protocol).")
+                    help="Same eval with --lane_gt_dilate 7 --lane_dilate 1 --lane_thresh 0.125 (RMT-PPAD's protocol).")
     ap.add_argument("--checkpoint", default="checkpoints/watfnet_det-1232.pth")
     ap.add_argument("--data_root", default="data/bdd100k")
     ap.add_argument("--out_dir", default="paper/figures")

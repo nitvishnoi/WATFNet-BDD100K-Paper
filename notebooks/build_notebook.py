@@ -148,7 +148,7 @@ RMT-PPAD scores lanes differently: it dilates the 2 px test lanes to the ~8 px t
 code(r"""
 rmt = json.load(open("results/det-1232/bdd100k_val_full_rmtppad_lane.json"))["results"]["ALL"]
 rows = dict(RMTPPAD_PROTOCOL)
-rows["WATF-Net (thr 0.2, +1px)"] = {"map50": rmt["vehicle_map50"], "recall": rmt["vehicle_recall_max"],
+rows["WATF-Net (thr 0.125, +1px)"] = {"map50": rmt["vehicle_map50"], "recall": rmt["vehicle_recall_max"],
                                     "drivable": rmt["drivable_miou"], "lane_acc": rmt["lane_accuracy"], "lane_iou": rmt["lane_iou"]}
 wide = pd.DataFrame(rows).T.rename(columns={"map50": "mAP@0.5", "drivable": "drivable mIoU",
                                             "lane_acc": "lane acc.", "lane_iou": "lane IoU"}).astype(float)

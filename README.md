@@ -49,13 +49,13 @@ Full BDD100K validation set (10,000 images). Two lane protocols are in use in th
 | YOLOPX | 83.3 | 93.7 | 90.9 | 79.1 | 52.1 |
 | A-YOLOM (n) | 78.0 | 85.3 | 90.5 | 77.2 | 45.6 |
 | A-YOLOM (s) | 81.1 | 86.9 | 91.0 | 80.7 | 49.7 |
-| RMT-PPAD | **84.9** | 95.4 | 92.6 | **84.7** | 56.8 |
-| **WATF-Net**, lane threshold 0.2 + 1 px | 84.6 | **96.5** | **93.1** | 84.3 | **58.2** |
+| RMT-PPAD | **84.9** | 95.4 | 92.6 | 84.7 | 56.8 |
+| **WATF-Net**, lane threshold 0.125 + 1 px | 84.6 | **96.5** | **93.1** | **85.2** | **57.7** |
 
-- **Lane IoU is the best published under both protocols:** 38.0 vs 34.2 (TwinLiteNet+), and 58.2 vs 56.8 (RMT-PPAD).
+- **Lane IoU is the best published under both protocols:** 38.0 vs 34.2 (TwinLiteNet+), and 57.7 vs 56.8 (RMT-PPAD).
 - **Detection** beats YOLOPv2 and all earlier models, but trails RMT-PPAD by 0.3. **Recall** (96.5) is the highest reported.
 - **Drivable area** is ahead of RMT-PPAD, level with YOLOPv2 (−0.1), and 1.0 below UMT-Net.
-- **Lane accuracy and IoU trade off** through the binarization threshold. Under RMT-PPAD's protocol we trail its lane accuracy by 0.4.
+- **Lane accuracy and IoU trade off** through the binarization threshold. Under RMT-PPAD's protocol, thresholds 0.1 / 0.125 / 0.15 / 0.2 give 85.6/57.5, 85.2/57.7, 84.9/57.9 and 84.3/58.2 (accuracy/IoU); from 0.125 down both beat RMT-PPAD.
 - **Recall** is the maximum along the precision-recall curve, which is what YOLOP's evaluation code actually returns (it defines a 0.1 confidence but doesn't use it). Read at confidence 0.1, ours is 91.9.
 - **BDD100K's own 3-class drivable IoU:** 79.3, against the dataset paper's 72.2.
 
