@@ -36,14 +36,17 @@ NEUTRAL = "#b9b6ad"
 # Self-reported numbers from each paper (YOLOP-family protocol on BDD100K val); None = not reported
 # under this protocol. Recall is YOLOP's definition, the maximum along the PR curve. RMT-PPAD's lane
 # numbers are scored against test lanes dilated to the training width, so they sit in RMTPPAD_PROTOCOL.
+# TwinLiteNet(+) have no detection head. TwinLiteNet's lane accuracy is from the TwinLiteNet+ paper
+# (Table 3); A-YOLOM's lane accuracy is class-balanced accuracy. UMT-Net (IEEE T-IV) is paywalled:
+# its row is from the arXiv:2508.00917 survey (Table VI) and agrees with UF-Net's citation of it.
 PUBLISHED = {
     "YOLOP":         {"pub": "Aug 2021", "map50": 76.5, "recall": 89.2, "drivable": 91.5, "lane_acc": 70.5, "lane_iou": 26.2},
     "HybridNets":    {"pub": "Mar 2022", "map50": 77.3, "recall": 92.8, "drivable": 90.5, "lane_acc": 85.4, "lane_iou": 31.6},
     "YOLOPv2":       {"pub": "Aug 2022", "map50": 83.4, "recall": 91.1, "drivable": 93.2, "lane_acc": 87.3, "lane_iou": 27.2},
-    "TwinLiteNet":   {"pub": "Jul 2023", "map50": None, "recall": None, "drivable": 91.3, "lane_acc": None, "lane_iou": 31.1},
-    "A-YOLOM (n)":   {"pub": "Oct 2023", "map50": 78.0, "recall": None, "drivable": 90.5, "lane_acc": None, "lane_iou": 28.2},
-    "UMT-Net":       {"pub": "Dec 2024", "map50": 79.6, "recall": None, "drivable": 94.1, "lane_acc": None, "lane_iou": None},
-    "TwinLiteNet+":  {"pub": "Mar 2024", "map50": None, "recall": None, "drivable": 92.9, "lane_acc": None, "lane_iou": 34.2},
+    "TwinLiteNet":   {"pub": "Jul 2023", "map50": None, "recall": None, "drivable": 91.3, "lane_acc": 77.8, "lane_iou": 31.1},
+    "A-YOLOM (n)":   {"pub": "Oct 2023", "map50": 78.0, "recall": 85.3, "drivable": 90.5, "lane_acc": 81.3, "lane_iou": 28.2},
+    "UMT-Net":       {"pub": "Dec 2024", "map50": 79.6, "recall": 92.4, "drivable": 94.1, "lane_acc": 77.1, "lane_iou": 28.5},
+    "TwinLiteNet+":  {"pub": "Mar 2024", "map50": None, "recall": None, "drivable": 92.9, "lane_acc": 81.9, "lane_iou": 34.2},
     "RMT-PPAD":      {"pub": "Aug 2025", "map50": 84.9, "recall": 95.4, "drivable": 92.6, "lane_acc": None, "lane_iou": None},
 }
 

@@ -32,10 +32,10 @@ Full BDD100K validation set (10,000 images). Two lane protocols are in use in th
 | YOLOP (Aug 2021) | 76.5 | 89.2 | 91.5 | 70.5 | 26.2 |
 | HybridNets (Mar 2022) | 77.3 | 92.8 | 90.5 | 85.4 | 31.6 |
 | YOLOPv2 (Aug 2022) | 83.4 | 91.1 | 93.2 | 87.3 | 27.2 |
-| TwinLiteNet (Jul 2023) | N/A | N/A | 91.3 | N/A | 31.1 |
-| A-YOLOM (n) (Oct 2023) | 78.0 | N/A | 90.5 | N/A | 28.2 |
-| UMT-Net (Dec 2024) | 79.6 | N/A | **94.1** | N/A | N/A |
-| TwinLiteNet+ (Mar 2024) | N/A | N/A | 92.9 | N/A | 34.2 |
+| TwinLiteNet (Jul 2023) | N/A | N/A | 91.3 | 77.8 | 31.1 |
+| A-YOLOM (n) (Oct 2023) | 78.0 | 85.3 | 90.5 | 81.3 | 28.2 |
+| UMT-Net (Dec 2024) | 79.6 | 92.4 | **94.1** | 77.1 | 28.5 |
+| TwinLiteNet+ (Mar 2024) | N/A | N/A | 92.9 | 81.9 | 34.2 |
 | RMT-PPAD (Aug 2025) | **84.9** | 95.4 | 92.6 | see below | see below |
 | **WATF-Net**, lane threshold 0.5 | 84.6 | **96.5** | 93.1 | 76.7 | **38.0** |
 | **WATF-Net**, lane threshold 0.3 + 2 px | 84.6 | **96.5** | 93.1 | **90.7** | 24.2 |
