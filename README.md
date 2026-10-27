@@ -71,7 +71,7 @@ Results per weather and time of day, inference speed, and the full list of what 
 ## Quick start
 
 ```bash
-git clone https://github.com/<GITHUB_USER>/WATF-Net && cd WATF-Net
+git clone https://github.com/nitvishnoi/WATFNet-BDD100K-Paper && cd WATFNet-BDD100K-Paper
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt            # PyTorch with CUDA: install the wheel for your CUDA first
 bash scripts/download_checkpoint.sh        # 379 MB, from the GitHub release
@@ -160,7 +160,7 @@ train.py    training (all stages)
             Drivable-Area and Lane Segmentation on BDD100K},
   author = {Vishnoi, Nitin},
   year   = {2026},
-  howpublished = {\url{https://github.com/<GITHUB_USER>/WATF-Net}}
+  howpublished = {\url{https://github.com/nitvishnoi/WATFNet-BDD100K-Paper}}
 }
 ```
 
