@@ -23,7 +23,7 @@ class BackboneConfig:
     freeze_backbone: bool = False
     extract_layers: Optional[List[int]] = None  # derived in __post_init__ if unset
     fpn_out_channels: int = 256
-    # Trial 24 (IDEAS_BACKLOG.md item 7): real LoRA adaptation on the
+    # lora (IDEAS_BACKLOG.md item 7): real LoRA adaptation on the
     # backbone's attention/MLP Linear layers, disabled by default (rank=0 =
     # exact same architecture as every prior trial). See models/backbone/lora.py.
     lora_rank: int = 0
@@ -58,10 +58,10 @@ class DetectionHeadConfig:
         "bike", "bus", "car", "motor", "person",
         "rider", "traffic light", "traffic sign", "train", "truck",
     ])
-    # Trial 84: RetinaNet box-regression loss ("l1" = torchvision default, every prior trial;
+    # det-1232: RetinaNet box-regression loss ("l1" = torchvision default, every prior trial;
     # "giou" = IoU-based, as modern detectors use).
     box_loss: str = "l1"
-    # Trial 85: anchor assignment, "iou" (fixed 0.5/0.4 Matcher, every prior trial) or "atss".
+    # atss: anchor assignment, "iou" (fixed 0.5/0.4 Matcher, every prior trial) or "atss".
     assigner: str = "iou"
 
 
@@ -72,28 +72,28 @@ class LaneHeadConfig:
     # matches the YOLOP-style formulation referenced in the plan. Per-category
     # lane-type classification is a V2+ extension, not V1 scope.
     binary: bool = True
-    # Trial 16: optional focal-Tversky loss term, disabled by default (weight=0
+    # lane-tversky: optional focal-Tversky loss term, disabled by default (weight=0
     # reproduces every prior trial's exact loss exactly). See LaneSegLoss's
     # docstring for the motivation -- asymmetric FP/FN weighting at the loss
-    # level, not sampling (Trial 8) or a per-sample scalar (Trial 9).
+    # level, not sampling (hardcat-sampling) or a per-sample scalar (hardcat-lossweight).
     tversky_weight: float = 0.0
     tversky_alpha: float = 0.7
     tversky_beta: float = 0.3
     tversky_gamma: float = 1.0
-    # Trial 18 (IDEAS_BACKLOG.md item 16b): optional drivable-area context
+    # drivctx-lane (IDEAS_BACKLOG.md item 16b): optional drivable-area context
     # conditioning, disabled by default (0 channels = exact same architecture
     # as every prior trial). See LaneSegHead's docstring.
     drivable_context_channels: int = 0
     drivable_context_detach: bool = True
-    # Trial 19: decoder capacity, previously hardcoded as LaneSegHead's default
+    # lane-decoder-width: decoder capacity, previously hardcoded as LaneSegHead's default
     # arg. Direct analogue of the backbone-capacity lever (dinov2_small ->
-    # dinov2_base, Trial 13/15) that gave this project's two biggest wins --
+    # dinov2_base, dinov2b-base/dinov2b-cont) that gave this project's two biggest wins --
     # tests whether the SEGMENTATION DECODERS specifically are also capacity-
     # limited, independent of the no_line/curve-targeted mechanisms tried in
-    # Trials 8/9/16/18/20/21 (all null-to-negative). Default 128 reproduces
+    # hardcat-sampling/hardcat-lossweight/lane-tversky/drivctx-lane and two other lane-loss runs (all null-to-negative). Default 128 reproduces
     # every prior trial's exact architecture.
     mid_channels: int = 128
-    # Trial 26: optional LaneNet-style (Neven et al. 2018) instance-embedding
+    # lane-embed: optional LaneNet-style (Neven et al. 2018) instance-embedding
     # branch, disabled by default (embedding_dim=0 -- embed_conv isn't
     # constructed at all, exact same architecture/forward path as every prior
     # trial). Addresses a confirmed instance-SEPARATION bottleneck, not
@@ -111,17 +111,17 @@ class LaneHeadConfig:
     embed_var_weight: float = 1.0
     embed_dist_weight: float = 1.0
     embed_reg_weight: float = 0.001
-    # Trial 27: cuts the discriminative loss's gradient path into the shared
+    # embed-detach: cuts the discriminative loss's gradient path into the shared
     # decode/upsample trunk (out_conv's own path is unaffected). False
-    # (default) reproduces Trial 26 exactly. See LaneSegHead's docstring for
+    # (default) reproduces lane-embed exactly. See LaneSegHead's docstring for
     # the real tradeoff -- not a strict improvement.
     embed_detach_trunk: bool = False
-    # Trial 48: CoordConv-style zero-init residual refiner in front of
-    # embed_conv (see LaneSegHead). False (default) reproduces Trial 26/29.
+    # coordconv: CoordConv-style zero-init residual refiner in front of
+    # embed_conv (see LaneSegHead). False (default) reproduces lane-embed/detctx.
     embed_coord_refine: bool = False
-    # Trial 60: high-res detail branch feeding the lane head (see LaneSegHead). 0 = off.
+    # lane-detail: high-res detail branch feeding the lane head (see LaneSegHead). 0 = off.
     detail_channels: int = 0
-    # Trial 28: optional temporal video-context branch, disabled by default
+    # temporal-ctx: optional temporal video-context branch, disabled by default
     # (temporal_context_channels=0 -- temporal_aggregator isn't constructed
     # at all, exact same architecture/forward path as every prior trial).
     # BDD100K's 100k labeled images are each the 10th-second keyframe of a
@@ -130,14 +130,14 @@ class LaneHeadConfig:
     # (unlabeled) frames through the SAME weight-shared backbone+pyramid
     # under torch.no_grad(), aggregates them via TemporalContextAggregator
     # (models/backbone/temporal_aggregator.py) into a context tensor injected
-    # into LaneSegHead via the same context_channels mechanism Trial 18's
+    # into LaneSegHead via the same context_channels mechanism drivctx-lane's
     # drivable-context already uses. See scripts/extract_temporal_frames.py
     # and datasets/temporal_context.py for the offline frame-caching pipeline
     # this depends on.
     temporal_context_channels: int = 0
     temporal_frames: int = 4
     temporal_hidden_channels: int = 64
-    # Trial 29: optional detection-context branch, disabled by default
+    # detctx: optional detection-context branch, disabled by default
     # (detection_context_channels=0 -- detection_context_encoder isn't
     # constructed at all, exact same architecture/forward path as every
     # prior trial). Rasterizes the model's OWN detected vehicle boxes
@@ -149,12 +149,12 @@ class LaneHeadConfig:
     detection_context_channels: int = 0
     detection_context_hidden_channels: int = 16
     detection_context_score_thresh: float = 0.35
-    # Trial 38: optional RESA (Zheng et al., AAAI 2021) long-range feature
+    # resa: optional RESA (Zheng et al., AAAI 2021) long-range feature
     # propagation inside the lane head, disabled by default (resa_iters=0 --
     # not constructed, exact same architecture/forward path as every prior
     # trial). See models/heads/resa.py.
     resa_iters: int = 0
-    # Trial 39: optional Cross-Vehicle Embedding Separation (CVES) -- a
+    # cves: optional Cross-Vehicle Embedding Separation (CVES) -- a
     # genuinely original auxiliary loss for this project, disabled by
     # default (cross_vehicle_sep_weight=0.0 -- exact zero contribution,
     # byte-identical total loss to every prior trial). See
@@ -168,7 +168,7 @@ class LaneHeadConfig:
 
 @dataclass
 class EnhancerConfig:
-    """Trial 35 (SAE paper's "Proposed Extension" section): optional learned
+    """lowlight (SAE paper's "Proposed Extension" section): optional learned
     low-light enhancement module, disabled by default (hidden_channels=0 --
     low_light_enhancer not constructed at all, exact same architecture/
     forward path as every prior trial). See
@@ -185,7 +185,7 @@ class DrivableHeadConfig:
     # WATFNetConfig has one source of truth to size LaneSegHead's
     # drivable_context_channels against (must match when context is enabled).
     mid_channels: int = 128
-    # Trial 67: multi-scale context fusion (number of coarser pyramid levels), high-res
+    # driv-multiscale: multi-scale context fusion (number of coarser pyramid levels), high-res
     # detail branch channels, binary soft-Dice weight. All 0 = original head.
     multiscale_levels: int = 0
     detail_channels: int = 0

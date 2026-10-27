@@ -44,7 +44,7 @@ Same checkpoint-loading pattern as eval_by_condition.py (strict=False,
 reads lora_rank/etc from the checkpoint's own saved config).
 
 Usage:
-    python analysis/dilated_lane_iou.py --checkpoint checkpoints/trial15_dinov2base_continued/best_model.pth
+    python analysis/dilated_lane_iou.py --checkpoint checkpoints/dinov2b-cont/best_model.pth
 """
 import argparse
 import sys

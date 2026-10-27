@@ -22,7 +22,7 @@ applied to each extracted layer's patch tokens right before projection. Simpler,
 well-established, and enough to test whether condition-aware modulation helps at
 all before investing in real adapter injection (a V2 refinement if V1 shows promise).
 
-Trial 24 addition: that V2 refinement, done properly this time -- see
+lora addition: that V2 refinement, done properly this time -- see
 models/backbone/lora.py's own docstring. Optional (lora_rank=0 by default,
 exact same architecture as every prior trial), and orthogonal to FiLM (both
 can be active together; FiLM modulates already-computed patch-token features
@@ -98,7 +98,7 @@ class DINOv2Backbone(nn.Module):
             for p in self.dinov2.parameters():
                 p.requires_grad = False
 
-        # Trial 24: LoRA injection, deliberately NOT gated by freeze_backbone
+        # lora: LoRA injection, deliberately NOT gated by freeze_backbone
         # above -- that's a coarse, whole-backbone switch (embeddings,
         # layernorms, everything); LoRA's own freeze is narrower (only the
         # specific wrapped Linear layers) and a different variable. Runs

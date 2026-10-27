@@ -13,7 +13,7 @@ Instead, this model names its backbone/pyramid submodules identically to
 WATFNet's own (self.backbone, self.pyramid) -- so its checkpoint's
 model_state_dict is a pure subset of WATFNet's key namespace, and train.py's
 EXISTING `--resume` path (`model.load_state_dict(ckpt["model_state_dict"],
-strict=False)`, already used to tolerate Trial 5's architecture change)
+strict=False)`, already used to tolerate lane-upsample's architecture change)
 loads it with zero new code: backbone.*/pyramid.* transfer, depth_head.*
 lands in the already-printed "unexpected keys" list, everything else WATFNet
 has (condition encoder, detection/lane/drivable heads) lands in "missing

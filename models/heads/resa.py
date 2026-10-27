@@ -1,9 +1,9 @@
 """
-Trial 38: RESA (Recurrent Feature-Shift Aggregator), Zheng et al., AAAI 2021
+resa: RESA (Recurrent Feature-Shift Aggregator), Zheng et al., AAAI 2021
 ("RESA: Recurrent Feature-Shift Aggregator for Lane Detection"). A genuinely
 new architectural family for this project -- not a variant of the embedding/
-clustering mechanism (Trials 26-27, 34, 36-37) or the detection-context
-conditioning mechanism (Trials 29, 32) already tried, borrowed instead from
+clustering mechanism (lane-embed, embed-detach, grad-instab, embed-reinit, embed-warmup) or the detection-context
+conditioning mechanism (detctx, 32) already tried, borrowed instead from
 the lane-detection literature's own specific answer to a problem generic
 segmentation architectures don't have.
 
@@ -11,7 +11,7 @@ Motivation: lane markings are long, thin, continuous structures, frequently
 occluded by other vehicles (exactly BDD100K's "Crowded" category) or sharply
 curving (the "Curve" category) -- both are the two LARGEST remaining true-
 per-lane-F1 gaps to published accuracy even in this project's best trial
-(Trial 29: Crowded -10.3pp, Curve -8.6pp, both larger than every other
+(detctx: Crowded -10.3pp, Curve -8.6pp, both larger than every other
 evaluated condition except Overall itself). An ordinary convolution has a
 small, local receptive field per layer; a lane segment hidden behind a truck
 has no direct path to "borrow" information from the visible segment of the

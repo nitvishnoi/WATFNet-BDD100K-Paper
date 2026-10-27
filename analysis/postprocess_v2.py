@@ -1,4 +1,4 @@
-"""Trial 63: ten inference-time techniques on top of the Trial 53 recipe, each
+"""postproc-v2: ten inference-time techniques on top of the lane-multiscale recipe, each
 aimed at a failure mode measured by analysis/diagnose_missed_lanes.py
 (68% of misses = clustering merges, 16% partial masks, 16% mask misses; 21% of
 false positives = hallucinations). Selected via a `pp` dict (CLI --pp JSON in

@@ -15,7 +15,7 @@ code = lambda s: cells.append(nbf.v4.new_code_cell(s.strip()))
 md(r"""
 # WATF-Net: reproducing the BDD100K results
 
-This notebook reproduces the paper's results from the released checkpoint (Trial 84), and ends with an annotated driving video.
+This notebook reproduces the paper's results from the released checkpoint (det-1232), and ends with an annotated driving video.
 
 1. **Setup.** Environment, checkpoint and data checks.
 2. **The model.** Architecture summary and parameter count.
@@ -34,7 +34,7 @@ Run time on an RTX 4090 Laptop GPU is about 20 minutes with the defaults, or abo
 code(r"""
 FULL_EVAL = False       # True: re-run the full 10,000-image evaluation (~2 h per pass) instead of a subset
 SUBSET = 500            # validation images for the quick re-run when FULL_EVAL is False
-CHECKPOINT = "checkpoints/watfnet_trial84.pth"
+CHECKPOINT = "checkpoints/watfnet_det-1232.pth"
 DATA_ROOT = "data/bdd100k"
 VIDEO_DIR = "data/bdda_videos/validation/camera_videos"   # any folder of driving .mp4 clips works
 """)
@@ -95,13 +95,13 @@ The protocol reproduces YOLOP's evaluation code, which later multi-task papers a
 - **Drivable area.** Direct and alternative are merged; mIoU over {background, drivable} at 640×360, against BDD100K's official drivable maps.
 - **Lanes.** Ground-truth lines are drawn 2 px wide and resized to 640×360. Lane accuracy is lane-pixel recall, and IoU is that of the lane class.
 
-Running the evaluation here re-measures it. The released full-validation outputs (`results/trial84/*.json`) are what the paper's tables are built from.
+Running the evaluation here re-measures it. The released full-validation outputs (`results/det-1232/*.json`) are what the paper's tables are built from.
 """)
 code(r"""
 args = ["--checkpoint", CHECKPOINT, "--driv_rule", "binary", "--drivable_gt", "official", "--nms", "0.45",
         "--pre_nms_topk", "5000", "--det_mode", "vehicle", "--drivable_map_root", f"{DATA_ROOT}/drivable_maps/labels/val",
         "--group_by", "weather", "timeofday"]
-out_json = "results/trial84/bdd100k_val_full.json" if FULL_EVAL else f"results/trial84/bdd100k_val_first{SUBSET}.json"
+out_json = "results/det-1232/bdd100k_val_full.json" if FULL_EVAL else f"results/det-1232/bdd100k_val_first{SUBSET}.json"
 if FULL_EVAL or not Path(out_json).exists():
     extra = [] if FULL_EVAL else ["--max_val_samples", str(SUBSET)]
     t0 = time.time()
@@ -110,8 +110,8 @@ if FULL_EVAL or not Path(out_json).exists():
     print(r.stdout[r.stdout.find("=="):] if "==" in r.stdout else r.stderr[-3000:])
     print(f"({(time.time() - t0) / 60:.1f} min)")
 rerun = json.load(open(out_json))["results"]["ALL"]
-full = json.load(open("results/trial84/bdd100k_val_full.json"))["results"]
-lane_op = json.load(open("results/trial84/bdd100k_val_full_lane_t03_d2.json"))["results"]["ALL"]
+full = json.load(open("results/det-1232/bdd100k_val_full.json"))["results"]
+lane_op = json.load(open("results/det-1232/bdd100k_val_full_lane_t03_d2.json"))["results"]["ALL"]
 
 cols = {"vehicle_map50": "mAP@0.5", "vehicle_recall_max": "recall", "drivable_miou": "drivable mIoU",
         "lane_accuracy": "lane acc.", "lane_iou": "lane IoU", "drivable_3class_mean": "drivable 3-class"}
@@ -146,7 +146,7 @@ Published numbers are self-reported. Lane accuracy and IoU trade off through the
 RMT-PPAD scores lanes differently: it dilates the 2 px test lanes to the ~8 px training width and re-runs the other models under those labels. Its lane numbers are therefore in a separate table.
 """)
 code(r"""
-rmt = json.load(open("results/trial84/bdd100k_val_full_rmtppad_lane.json"))["results"]["ALL"]
+rmt = json.load(open("results/det-1232/bdd100k_val_full_rmtppad_lane.json"))["results"]["ALL"]
 rows = dict(RMTPPAD_PROTOCOL)
 rows["WATF-Net (thr 0.2, +1px)"] = {"map50": rmt["vehicle_map50"], "recall": rmt["vehicle_recall_max"],
                                     "drivable": rmt["drivable_miou"], "lane_acc": rmt["lane_accuracy"], "lane_iou": rmt["lane_iou"]}
@@ -218,7 +218,7 @@ The fog example is a failure: the condition encoder reads it as clear weather at
 md(r"""
 ## 9. Limitations: cross-dataset transfer
 
-The Trial 82 checkpoint, evaluated zero-shot with the official CULane and TuSimple evaluators (`analysis/export_culane_predictions.py`, `analysis/eval_tusimple_official.py`):
+The driv-1120 checkpoint, evaluated zero-shot with the official CULane and TuSimple evaluators (`analysis/export_culane_predictions.py`, `analysis/eval_tusimple_official.py`):
 
 | Benchmark | Metric | WATF-Net (BDD100K-only) | Specialised SOTA |
 |---|---|---|---|

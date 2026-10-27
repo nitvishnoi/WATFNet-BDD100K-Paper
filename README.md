@@ -63,9 +63,9 @@ Results per weather and time of day, inference speed, and the full list of what 
 
 ### Honest limitations
 
-- **Validation-set selection.** BDD100K has no public test labels for these tasks. Checkpoints up to Trial 82 were selected on the first 2,000 validation images; the Trial 84 epoch, the NMS threshold (0.45) and the wide-lane operating point on the first 500.
+- **Validation-set selection.** BDD100K has no public test labels for these tasks. Checkpoints up to `driv-1120` were selected on the first 2,000 validation images; the `det-1232` epoch, the NMS threshold (0.45) and the wide-lane operating point on the first 500.
 - **Rebuilt wide-lane labels.** RMT-PPAD distributes its dilated lane masks separately. We rebuild them from the BDD100K polylines with the 7×7 elliptical kernel its paper describes, so our wide-lane numbers may differ slightly from a run on its masks.
-- **Cross-dataset transfer** (measured on Trial 82). Zero-shot on official CULane the model scores 14.2 F1, and on TuSimple 1.1% accuracy. BDD100K annotates both edges of every marking (plus crosswalks and curbs), so the model predicts ~11 "lanes" per image where CULane and TuSimple expect 3 to 5.
+- **Cross-dataset transfer** (measured on `driv-1120`). Zero-shot on official CULane the model scores 14.2 F1, and on TuSimple 1.1% accuracy. BDD100K annotates both edges of every marking (plus crosswalks and curbs), so the model predicts ~11 "lanes" per image where CULane and TuSimple expect 3 to 5.
 - **Speed.** The network runs at 10.9 FPS (fp16, 1232 px) and 39.8 FPS at 672 px on an RTX 4090 Laptop GPU. Lane-instance clustering on the CPU caps end-to-end speed at about 3 to 5 FPS. The binary lane mask used in the demo needs no clustering.
 
 ## Quick start
@@ -82,7 +82,7 @@ Run the model on one image:
 ```python
 import cv2
 from analysis.visualize import load_model, predict, draw
-model, cfg = load_model("checkpoints/watfnet_trial84.pth")
+model, cfg = load_model("checkpoints/watfnet_det-1232.pth")
 rgb = cv2.cvtColor(cv2.imread("frame.jpg"), cv2.COLOR_BGR2RGB)
 pred = predict(model, rgb)           # boxes, labels, scores, lane mask, drivable map, weather, time of day
 cv2.imwrite("out.jpg", cv2.cvtColor(draw(rgb, pred), cv2.COLOR_RGB2BGR))
@@ -103,7 +103,7 @@ python scripts/verify_demo.py --provenance assets/demo.provenance.json --video_d
 # VERIFIED: every sampled frame reproduces from the checkpoint
 ```
 
-Released checkpoint (Trial 84, release v1.1) SHA-256: `72248d4626905b1c5fd7bd71c6f1be53ad68fc87a737f20bbeaeb1a40071317b`. The previous release, Trial 82, stays available as v1.0.
+Released checkpoint (`det-1232`, release v1.1) SHA-256: `72248d4626905b1c5fd7bd71c6f1be53ad68fc87a737f20bbeaeb1a40071317b`. The previous release, `driv-1120`, stays available as v1.0.
 
 The clips are from the BDD-A driving-video release. They are used for this demo only and are not part of any reported metric, but they may share source footage with BDD100K training images. To see the model on footage it has certainly never seen, run it on your own:
 
@@ -127,8 +127,8 @@ python scripts/demo_video.py --videos my_dashcam.mp4 --out assets/my_demo.mp4
 - A resolution ladder from 672 to 1120 px.
 - A switch to BDD100K's official drivable-area maps at 896 px.
 - A drivable-head-only re-alignment after each resolution step.
-- Lane head only, on 7 px lanes (~8 px at 1280×720) with a focal-Tversky term (Trial 83).
-- Detection head only, at 1232 px (Trial 84).
+- Lane head only, on 7 px lanes (~8 px at 1280×720) with a focal-Tversky term (`lane-7px`).
+- Detection head only, at 1232 px (`det-1232`).
 
 `scripts/train_lineage.sh` holds every stage's exact arguments and resumes where it stopped. Bit-exact reproduction is not guaranteed (cuDNN non-determinism); expect results within run-to-run noise.
 

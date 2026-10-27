@@ -1,5 +1,5 @@
 """
-Trial 28: temporal video-context data loading for WATF-Net.
+temporal-ctx: temporal video-context data loading for WATF-Net.
 
 Wraps a BDD100KDataset without modifying it, following the exact
 WeatherPairDataset precedent (datasets/weather_consistency.py) -- all other

@@ -1,8 +1,8 @@
 {
-  "checkpoint": "checkpoints/trial84_dethead_1232/epoch1.pth",
+  "checkpoint": "checkpoints/det-1232/epoch1.pth",
   "img_size": 1232,
   "args": {
-    "checkpoint": "checkpoints/trial84_dethead_1232/epoch1.pth",
+    "checkpoint": "checkpoints/det-1232/epoch1.pth",
     "data_root": "data/bdd100k",
     "img_size": null,
     "ms_sizes": [],
@@ -24,7 +24,7 @@
     "drivable_gt": "official",
     "drivable_map_root": "data/bdd100k/drivable_maps/labels/val",
     "group_by": [],
-    "json_out": "results/trial84/bdd100k_val_full_lane_t03_d2.json",
+    "json_out": "results/det-1232/bdd100k_val_full_lane_t03_d2.json",
     "device": "cuda"
   },
   "results": {

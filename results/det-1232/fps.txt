@@ -1,4 +1,4 @@
-checkpoints/watfnet_trial84.pth  backbone=dinov2_base  GPU=NVIDIA GeForce RTX 4090 Laptop GPU
+checkpoints/watfnet_det-1232.pth  backbone=dinov2_base  GPU=NVIDIA GeForce RTX 4090 Laptop GPU
 
 == 1232x1232  (99.3M params)
   forward fp32           mean   386.5 ms  p50   386.5  p95   388.7  ->    2.6 FPS

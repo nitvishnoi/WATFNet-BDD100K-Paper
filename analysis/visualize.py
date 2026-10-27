@@ -1,7 +1,7 @@
 """
 Inference + drawing helpers for WATF-Net qualitative results and demo videos.
 
-    model, cfg = load_model("checkpoints/watfnet_trial84.pth")
+    model, cfg = load_model("checkpoints/watfnet_det-1232.pth")
     pred = predict(model, rgb)              # rgb: HxWx3 uint8, any resolution
     vis = draw(rgb, pred)                   # HxWx3 uint8 overlay
     render_video("clip.mp4", "out.mp4", model, max_seconds=10)

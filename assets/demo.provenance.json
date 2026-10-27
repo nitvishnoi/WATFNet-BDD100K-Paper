@@ -1,5 +1,5 @@
 {
- "checkpoint": "watfnet_trial84.pth",
+ "checkpoint": "watfnet_det-1232.pth",
  "checkpoint_sha256": "72248d4626905b1c5fd7bd71c6f1be53ad68fc87a737f20bbeaeb1a40071317b",
  "score_thresh": 0.4,
  "input_size": 1232,

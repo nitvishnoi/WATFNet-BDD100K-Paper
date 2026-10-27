@@ -20,7 +20,7 @@ PUBLISHED with, so our numbers sit in the same tables as prior work:
 
 Our model runs at its own square input; predictions are resized to the
 protocol's resolution. Lane pixels = our lane probability > 0.5 (optionally
-multi-scale averaged, as in the Trial 53 recipe).
+multi-scale averaged, as in the lane-multiscale recipe).
 """
 import argparse
 import sys
@@ -88,7 +88,7 @@ def nms_vote(boxes, scores, thresh, max_det=300, vote=False):
 
 def vehicle_decode(head, head_outputs, anchors, score_thresh=0.001, nms_thresh=0.6, max_det=300,
                    pre_nms_topk=0, vote=False):
-    """Trial 65: decoding for SINGLE-CLASS vehicle evaluation. head.decode() keeps
+    """vehicle-decode: decoding for SINGLE-CLASS vehicle evaluation. head.decode() keeps
     a box only if its overall top class is a vehicle and runs NMS per class, so a
     car box whose 'person' score is marginally higher is lost and car/truck
     duplicates on one object both survive. Here each box is scored by its best
@@ -163,7 +163,7 @@ def main():
     ap.add_argument("--max_val_samples", type=int, default=None)
     ap.add_argument("--batch_size", type=int, default=8)
     ap.add_argument("--det_mode", default="top_class", choices=["top_class", "vehicle"],
-                    help="top_class = head.decode (original); vehicle = vehicle-aware decoding (Trial 65)")
+                    help="top_class = head.decode (original); vehicle = vehicle-aware decoding (vehicle-decode)")
     ap.add_argument("--det_tta", type=int, nargs="*", default=[],
                     help="extra input sizes for detection TTA (boxes pooled, then NMS)")
     ap.add_argument("--nms", type=float, default=0.6, help="detection NMS IoU threshold")

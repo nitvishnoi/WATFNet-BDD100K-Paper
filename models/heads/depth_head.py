@@ -14,7 +14,7 @@ class DepthHead(nn.Module):
     shape (models/heads/drivable_head.py), out_channels=1. Outputs RAW
     log-depth -- no exp()/softplus() inside the model. This project already
     hit a real fp16-overflow/NaN failure mode under autocast (train.py's
-    _accumulate_finite, Trial 6's isfinite-before-backward fix); an exp() on
+    _accumulate_finite, nan-guard's isfinite-before-backward fix); an exp() on
     a not-yet-converged head's raw output is a textbook way to reintroduce
     that, avoided entirely by comparing two log-space numbers in the loss."""
 

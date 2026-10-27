@@ -14,16 +14,16 @@ compare them against real batch ground truth:
   all, and whether it's learning it EVENLY across conditions; wiring up full
   COCO mAP or the official bdd100k toolkit is real, valuable follow-up work).
   score_thresh default recalibrated 0.3->0.35 (analysis/calibrate_detection_threshold.py,
-  swept on trial10_full_scale_dawn's full val predictions): +0.015 F1 on the
+  swept on dawn-fullscale's full val predictions): +0.015 F1 on the
   ALL bucket, broad-based across most classes (not one lucky class), no class
   got meaningfully worse. Honest caveat, same one the SAE V2X paper that
   prompted this check makes about its own DEV/FINAL split: this was tuned and
   measured on the SAME val set WATF-Net has always reported against -- there is
   no genuinely held-out third split here to confirm it generalizes beyond this
-  set, unlike a true deployment-distribution check. Trial 1-11's reported
+  set, unlike a true deployment-distribution check. The early runs' (scaleup through dawn-fullscale) reported
   mAP_proxy numbers all used the old 0.3 threshold; anything from this point on
   uses 0.35 -- not directly comparable without accounting for that shift, same
-  as Trial 7's category-axis change.
+  as lane-categories's category-axis change.
 - evaluate_segmentation: per-class IoU for the binary lane mask and the 3-class
   drivable-area mask.
 
@@ -96,7 +96,7 @@ class ConditionAccumulator:
 
 @torch.no_grad()
 def _temporal_kwargs(batch: dict, device: str) -> dict:
-    """Trial 28: threads past_frames/has_temporal_context into model(...) only
+    """temporal-ctx: threads past_frames/has_temporal_context into model(...) only
     when TemporalContextDataset actually put them in the batch -- keeps every
     non-temporal caller (the vast majority of trials) byte-identical."""
     if "past_frames" not in batch:

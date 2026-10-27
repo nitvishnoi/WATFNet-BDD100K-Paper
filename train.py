@@ -42,12 +42,12 @@ from evaluate import evaluate_detection, evaluate_segmentation
 def build_hard_category_weights(dataset, no_line_weight: float,
                                  curve_weight: float, crowded_weight: float) -> torch.Tensor:
     """Per-sample WeightedRandomSampler weight, upweighting the hardest derived
-    categories found in Trial 7 (no_line especially: lane IoU 0.519->0.259 on
+    categories found in lane-categories (no_line especially: lane IoU 0.519->0.259 on
     the full val set) so the model sees them more often per epoch than their
     natural ~9%/5%/11% prevalence in BDD100K would otherwise give it. Reads
     dataset.samples directly (raw, pre-__getitem__) -- cheap, no image IO.
 
-    Trial 41: accepts a plain BDD100KDataset OR a ConcatDataset wrapping one
+    hardcat-concat: accepts a plain BDD100KDataset OR a ConcatDataset wrapping one
     (the --dawn_root/--culane_root mixing pattern) -- iterates .datasets and
     computes real weights only for BDD100KDataset constituents; every other
     constituent (DAWNDataset, CULaneDataset) gets a flat weight of 1.0 per
@@ -82,7 +82,7 @@ def get_optimizer(model: WATFNet, lr: float, backbone_lr_multiplier: float = 0.1
                    weight_decay: float = 0.01, lora_lr: float = None, embed_lr: float = None,
                    temporal_lr: float = None, detection_context_lr: float = None,
                    enhancer_lr: float = None, resa_lr: float = None):
-    """Trial 24: filters to requires_grad (LoRA freezes the Linear layers it
+    """lora: filters to requires_grad (LoRA freezes the Linear layers it
     wraps -- harmless no-op for every trial before this one, since every
     param had requires_grad=True everywhere). Adds a 4th param group for
     lora_A/lora_B specifically, at lora_lr instead of lr*backbone_lr_multiplier
@@ -93,36 +93,36 @@ def get_optimizer(model: WATFNet, lr: float, backbone_lr_multiplier: float = 0.1
     (lora_rank==0 in every prior trial), lora_params is empty and the 4th
     group is skipped -- identical membership/order to before this change.
 
-    Trial 26: same pattern for lane_head.embed_conv specifically (not all of
+    lane-embed: same pattern for lane_head.embed_conv specifically (not all of
     lane_head -- decode/upsample/out_conv resume fully pretrained and stay at
     the conservative fine-tune rate; only embed_conv is fresh). Unlike LoRA's
     zero-init B matrix, embed_conv uses ordinary Kaiming init, so it doesn't
-    need LoRA's "escape velocity" argument -- embed_lr defaults to Trial 19's
+    need LoRA's "escape velocity" argument -- embed_lr defaults to lane-decoder-width's
     already-validated from-scratch rate (6e-4) for a fresh head component on
     a pretrained backbone, not LoRA's more aggressive 1e-3. embed_ids is
     excluded from other_params -- without that, embed_conv's params would
     appear in both other_params and the new embed group, and AdamW would
     double-update them."""
     lora_ids = {id(p) for n, p in model.backbone.named_parameters() if "lora_" in n}
-    # Trial 48: embed_refine (fresh, zero-init residual) shares embed_conv's group/LR.
+    # coordconv: embed_refine (fresh, zero-init residual) shares embed_conv's group/LR.
     embed_ids = {id(p) for n, p in model.lane_head.named_parameters()
                  if n.startswith(("embed_conv", "embed_refine", "detail_stem", "detail_fuse"))}
-    # Trial 38: same pattern for lane_resa -- its own top-level module (like
+    # resa: same pattern for lane_resa -- its own top-level module (like
     # detection_context_encoder/low_light_enhancer), needs excluding from
     # other_params for the same double-counting reason.
     resa_ids = {id(p) for p in model.lane_resa.parameters()} if model.lane_resa else set()
-    # Trial 28: temporal_aggregator is its own top-level module (not nested
+    # temporal-ctx: temporal_aggregator is its own top-level module (not nested
     # under lane_head), so its params are already excluded from
     # model.lane_head's own parameter iteration above -- but they'd otherwise
     # fall into other_params below, same double-counting risk lora_ids/embed_ids
     # already guard against.
     temporal_ids = {id(p) for p in model.temporal_aggregator.parameters()} if model.temporal_aggregator else set()
-    # Trial 29: same pattern for detection_context_encoder -- its own
+    # detctx: same pattern for detection_context_encoder -- its own
     # top-level module, fresh/ordinarily-initialized, needs excluding from
     # other_params for the same double-counting reason as embed_ids/temporal_ids.
     detection_context_ids = ({id(p) for p in model.detection_context_encoder.parameters()}
                               if model.detection_context_encoder else set())
-    # Trial 35: same pattern for low_light_enhancer.
+    # lowlight: same pattern for low_light_enhancer.
     enhancer_ids = ({id(p) for p in model.low_light_enhancer.parameters()}
                      if model.low_light_enhancer else set())
     backbone_ids = {id(p) for p in model.backbone.parameters()}
@@ -171,8 +171,8 @@ def get_optimizer(model: WATFNet, lr: float, backbone_lr_multiplier: float = 0.1
     return optim.AdamW(groups, weight_decay=weight_decay)
 
 
-# Trial 80: autocast dtype, set from --amp_dtype in main(). fp16 (the original default) overflows
-# on large-ViT activations (Trials 74/79: non-finite lane/embed terms rising every epoch).
+# bf16: autocast dtype, set from --amp_dtype in main(). fp16 (the original default) overflows
+# on large-ViT activations (grad-ckpt/step-warmup: non-finite lane/embed terms rising every epoch).
 AMP_DTYPE = torch.float16
 
 
@@ -187,7 +187,7 @@ def warmup_cosine_scheduler(optimizer, warmup_epochs: int, total_epochs: int, mi
 
 
 def build_lane_sample_weight(batch: dict, no_line_weight: float, curve_weight: float):
-    """Per-sample lane-LOSS weight (Trial 9) -- distinct from Trial 8's
+    """Per-sample lane-LOSS weight (hardcat-lossweight) -- distinct from hardcat-sampling's
     per-sample SAMPLING weight (build_hard_category_weights above). Expects
     batch already moved to device (batch_to_device), so 'no_line'/'curve' are
     device tensors. Returns None if both weights are 1.0 (no-op, avoids
@@ -213,8 +213,8 @@ def batch_to_device(batch: dict, device: str) -> dict:
 
 
 def _adapt_resume_state_dict(ckpt_state: dict, model_state: dict) -> dict:
-    """Trial 18: strict=False (used by --resume below) tolerates missing/
-    unexpected KEYS (new/removed layers -- e.g. Trial 5's added upsample
+    """drivctx-lane: strict=False (used by --resume below) tolerates missing/
+    unexpected KEYS (new/removed layers -- e.g. lane-upsample's added upsample
     stage) but does NOT tolerate a shape mismatch on a key present in BOTH
     dicts -- that raises RuntimeError unconditionally (PyTorch's
     _load_from_state_dict appends "size mismatch" to error_msgs regardless
@@ -258,8 +258,8 @@ def _adapt_resume_state_dict(ckpt_state: dict, model_state: dict) -> dict:
 
 
 def _accumulate_finite(epoch_losses: dict, epoch_counts: dict, losses: dict):
-    """A small fraction of batches (~0.1-0.15%, confirmed present in both Trial 2
-    and Trial 3, not something the consistency branch introduced) produce a
+    """A small fraction of batches (~0.1-0.15%, confirmed present in both scaleup
+    and weather-consist, not something the consistency branch introduced) produce a
     non-finite loss -- almost certainly fp16 overflow in the detection loss on
     some edge-case batch under autocast. GradScaler already protects the actual
     parameter update (scaler.step skips the optimizer step whenever gradients are
@@ -267,7 +267,7 @@ def _accumulate_finite(epoch_losses: dict, epoch_counts: dict, losses: dict):
     healthy throughout). The bug this fixes is purely cosmetic: naively summing
     every batch's raw loss for the printed epoch average meant ONE inf batch
     silently made the entire epoch's logged loss "inf" forever after, which is
-    what actually happened in every epoch of Trial 2 and Trial 3's logs -- not a
+    what actually happened in every epoch of scaleup and weather-consist's logs -- not a
     sign of divergence, just an uninformative log line. Track a per-key count so
     the average is still correct after skipping the rare non-finite entries."""
     for k, v in losses.items():
@@ -278,10 +278,10 @@ def _accumulate_finite(epoch_losses: dict, epoch_counts: dict, losses: dict):
 
 
 class ModelEMA:
-    """Trial 58: exponential moving average of the weights over ONE continuous
-    fine-tune (updated after every optimizer step). Every fine-tune from Trial 29
+    """ema: exponential moving average of the weights over ONE continuous
+    fine-tune (updated after every optimizer step). Every fine-tune from detctx
     drifted below it on per-lane F1; averaging along a single trajectory damps
-    that step-to-step drift. Distinct from Trial 44's failed checkpoint averaging,
+    that step-to-step drift. Distinct from ckpt-avg's failed checkpoint averaging,
     which mixed checkpoints from separate runs with warmup restarts between them."""
 
     def __init__(self, model, decay: float):
@@ -306,7 +306,7 @@ def train_epoch(model, loader, optimizer, scaler, device, grad_accum_steps: int 
                  embed_loss_warmup_steps: int = 0, embed_loss_warmup_start_step: int = 0,
                  ema=None, task_loss_weights=None,
                  lr_warmup_steps: int = 0, lr_warmup_start_batch: int = 0):
-    """Trial 6 found a real failure mode GradScaler's own protection didn't fully
+    """nan-guard found a real failure mode GradScaler's own protection didn't fully
     catch: an entire epoch went persistently NaN partway through (not the rare
     ~0.1% isolated-batch case _accumulate_finite already handles) after mixing
     in the DAWN dataset, and never recovered -- strongly suggesting something
@@ -319,15 +319,15 @@ def train_epoch(model, loader, optimizer, scaler, device, grad_accum_steps: int 
     the forward pass itself already produced a non-finite loss, so a bad batch
     can never reach the optimizer or contribute gradients in the first place.
 
-    Trial 37: embed_loss_warmup_steps (0 = disabled, exact same behavior as
+    embed-warmup: embed_loss_warmup_steps (0 = disabled, exact same behavior as
     every prior trial) linearly ramps the discriminative embedding loss's
     weight from 0 to its configured value over the given number of GLOBAL
     steps (not per-epoch -- embed_loss_warmup_start_step carries this across
-    epoch boundaries). Motivated by Trial 36: a freshly re-initialized,
+    epoch boundaries). Motivated by embed-reinit: a freshly re-initialized,
     wider embed_conv produces an unusually large embed_var loss spike early
     in training when dropped into an otherwise-converged model, plausibly
     disrupting the GLOBAL clip_grad_norm_'s protection for detect_classification
-    (same mechanism class as Trial 34's own diagnosis) -- Trial 36's fix
+    (same mechanism class as grad-instab's own diagnosis) -- embed-reinit's fix
     (lowering lane_embed_lr for the whole run) avoided the instability but
     likely starved the module of adequate learning signal within the epoch
     budget (confirmed: severe accuracy collapse despite clean training).
@@ -349,7 +349,7 @@ def train_epoch(model, loader, optimizer, scaler, device, grad_accum_steps: int 
                     "weather_label", "timeofday_label", "has_seg_labels",
                     "has_drivable_labels", "has_det_labels")}
         targets["lane_sample_weight"] = build_lane_sample_weight(batch, lane_no_line_weight, lane_curve_weight)
-        # Trial 28: only threaded through when TemporalContextDataset actually
+        # temporal-ctx: only threaded through when TemporalContextDataset actually
         # put these keys in the batch -- every other call site (train_epoch_consistency,
         # evaluate.py, analysis/culane_style_lane_f1.py) is untouched.
         model_kwargs = {}
@@ -370,7 +370,7 @@ def train_epoch(model, loader, optimizer, scaler, device, grad_accum_steps: int 
 
         if not torch.isfinite(loss):
             skipped += 1
-            # Trial 31, second finding: the pre-backward skip (Trial 6's own
+            # culane-mix, second finding: the pre-backward skip (nan-guard's own
             # fix, see this function's docstring) never calls scaler.step()/
             # update() for a skipped batch, so GradScaler's own dynamic scale
             # is FROZEN whenever a skip occurs -- it can never back off on its
@@ -386,7 +386,7 @@ def train_epoch(model, loader, optimizer, scaler, device, grad_accum_steps: int 
             if scaler.is_enabled() and scaler._scale is not None:
                 new_scale = max(1.0, scaler.get_scale() * scaler.get_backoff_factor())
                 scaler.update(new_scale=new_scale)
-            # Trial 31 diagnostic: an elevated, growing skip rate showed up
+            # culane-mix diagnostic: an elevated, growing skip rate showed up
             # once CULane (lane-only, has_det_labels=has_drivable_labels=False)
             # was mixed in at scale, and the generic "skipped(non-finite)"
             # postfix gave no way to tell which loss term or which dataset's
@@ -411,7 +411,7 @@ def train_epoch(model, loader, optimizer, scaler, device, grad_accum_steps: int 
             scaler.unscale_(optimizer)
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             if lr_warmup_steps > 0:
-                # Trial 79: per-optimizer-step linear ramp on top of the epoch scheduler's lr
+                # step-warmup: per-optimizer-step linear ramp on top of the epoch scheduler's lr
                 opt_step = (lr_warmup_start_batch + batch_idx) // grad_accum_steps
                 ramp = min(1.0, (opt_step + 1) / lr_warmup_steps)
                 for g, base in zip(optimizer.param_groups, warmup_base_lrs):
@@ -434,7 +434,7 @@ def train_epoch(model, loader, optimizer, scaler, device, grad_accum_steps: int 
 def train_epoch_consistency(model, loader, optimizer, scaler, device, grad_accum_steps: int = 1,
                              consistency_weight: float = 1.0,
                              lane_no_line_weight: float = 1.0, lane_curve_weight: float = 1.0):
-    """Trial 3: self-supervised weather-consistency (see datasets/weather_consistency.py
+    """weather-consist: self-supervised weather-consistency (see datasets/weather_consistency.py
     for the full rationale). Weather branch runs under no_grad (stop-gradient,
     mean-teacher style) -- only ONE differentiable graph (the clean branch) needs
     backward, matching the memory-safe design WAL-Former settled on for the same
@@ -519,33 +519,33 @@ def main():
     ap.add_argument("--backbone", default="dinov2_small")
     ap.add_argument("--eval_every", type=int, default=2)
     ap.add_argument("--grad_ckpt", action="store_true",
-                     help="Trial 74: activation checkpointing in the DINOv2 encoder (memory for compute).")
+                     help="grad-ckpt: activation checkpointing in the DINOv2 encoder (memory for compute).")
     ap.add_argument("--trainable_prefixes", type=str, default="",
-                     help="Trial 60: comma-separated parameter-name prefixes to train (e.g. 'lane_head.'); "
+                     help="lane-detail: comma-separated parameter-name prefixes to train (e.g. 'lane_head.'); "
                           "every other parameter is frozen. Empty (default) = train everything.")
     ap.add_argument("--drivable_map_root", type=str, default=None,
-                     help="Trial 69: train drivable area on BDD100K's OFFICIAL drivable maps (dir with "
+                     help="drivmap-896: train drivable area on BDD100K's OFFICIAL drivable maps (dir with "
                           "<name>_drivable_id.png for the TRAIN split) instead of our poly2d rasterization.")
     ap.add_argument("--merge_twin_instances", action="store_true",
-                     help="Trial 61: in the EMBEDDING targets only, give BDD100K twin polylines (both "
+                     help="lane-twins: in the EMBEDDING targets only, give BDD100K twin polylines (both "
                           "edges of one marking, dilated IoU>=0.5) a single instance id. lane_mask unchanged.")
     ap.add_argument("--det_loss_weight", type=float, default=1.0,
-                     help="Trial 66: weight on the detection loss term (default 1.0 = unchanged).")
+                     help="res-784: weight on the detection loss term (default 1.0 = unchanged).")
     ap.add_argument("--drivable_loss_weight", type=float, default=1.0,
-                     help="Trial 66: weight on the drivable-area loss term (default 1.0 = unchanged).")
+                     help="res-784: weight on the drivable-area loss term (default 1.0 = unchanged).")
     ap.add_argument("--save_every_epoch", action="store_true",
-                     help="Trial 58: also save epoch{N}.pth (and epoch{N}_ema.pth with --ema_decay) every "
+                     help="ema: also save epoch{N}.pth (and epoch{N}_ema.pth with --ema_decay) every "
                           "epoch, so checkpoints can be selected by true per-lane F1 afterwards instead "
                           "of the dense combined score (which repeatedly failed to track it).")
     ap.add_argument("--ema_decay", type=float, default=0.0,
-                     help="Trial 58: weight EMA decay per optimizer step (e.g. 0.9998 ~ 1 epoch horizon "
+                     help="ema: weight EMA decay per optimizer step (e.g. 0.9998 ~ 1 epoch horizon "
                           "at batch 3 x accum 4). 0 = off.")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--output_dir", default=None)
     ap.add_argument("--resume", type=str, default=None,
-                     help="Existing checkpoint to fine-tune from, e.g. checkpoints/trial2_scaleup/best_model.pth")
+                     help="Existing checkpoint to fine-tune from, e.g. checkpoints/scaleup/best_model.pth")
     ap.add_argument("--resume_exclude", type=str, default="",
-                     help="Trial 75: comma-separated state_dict key prefixes NOT loaded from --resume "
+                     help="skip-keys: comma-separated state_dict key prefixes NOT loaded from --resume "
                           "(e.g. 'backbone.dinov2.' to keep a freshly pretrained DINOv3 encoder while "
                           "transferring heads/pyramid). Excluded keys keep their current init.")
     ap.add_argument("--consistency_weight", type=float, default=None,
@@ -558,7 +558,7 @@ def main():
                           "images, detection-only (has_seg_labels=False, excluded from the "
                           "lane/drivable loss terms). e.g. data/dawn")
     ap.add_argument("--culane_root", type=str, default=None,
-                     help="Trial 31: if set, mix in the real CULane dataset (datasets/culane.py) "
+                     help="culane-mix: if set, mix in the real CULane dataset (datasets/culane.py) "
                           "alongside BDD100K -- lane-only, no detection/drivable-area labels "
                           "(has_det_labels=has_drivable_labels=False, excluded from those loss "
                           "terms). e.g. data/culane")
@@ -572,7 +572,7 @@ def main():
     ap.add_argument("--oversample_no_line", type=float, default=1.0,
                      help="Sampling-weight multiplier for training images flagged 'no_line' "
                           "(<=1 lane polyline in ground truth -- see datasets/category_derivation.py). "
-                          "Trial 7 found this is by far the hardest derived category (lane IoU "
+                          "lane-categories found this is by far the hardest derived category (lane IoU "
                           "0.519->0.259). >1.0 oversamples via WeightedRandomSampler. Not yet "
                           "supported combined with --dawn_root or --consistency_weight.")
     ap.add_argument("--oversample_curve", type=float, default=1.0,
@@ -580,25 +580,25 @@ def main():
     ap.add_argument("--oversample_crowded", type=float, default=1.0,
                      help="Same as --oversample_no_line, for the 'crowded' category.")
     ap.add_argument("--lane_loss_no_line_weight", type=float, default=1.0,
-                     help="Trial 9: LOSS-level (not sampling-level) upweighting of the lane "
+                     help="hardcat-lossweight: LOSS-level (not sampling-level) upweighting of the lane "
                           "BCE+Dice loss for 'no_line' samples, normalized to mean 1 over the "
-                          "batch. Tries a different lever after Trial 8 found sampling-level "
+                          "batch. Tries a different lever after hardcat-sampling found sampling-level "
                           "oversampling didn't close the no_line gap.")
     ap.add_argument("--lane_loss_curve_weight", type=float, default=1.0,
                      help="Same as --lane_loss_no_line_weight, for the 'curve' category.")
     ap.add_argument("--lane_line_thickness", type=int, default=3,
-                     help="Trial 83: width (px, at the training resolution) the train lane masks are drawn "
+                     help="lane-7px: width (px, at the training resolution) the train lane masks are drawn "
                           "with. RMT-PPAD trains on ~8px lanes at 1280x720 and scores against test lanes "
                           "dilated to that width; 7 at 1120 px matches it.")
     ap.add_argument("--lane_tversky_weight", type=float, default=0.0,
-                     help="Trial 16: weight of an additional focal-Tversky term in the lane loss "
+                     help="lane-tversky: weight of an additional focal-Tversky term in the lane loss "
                           "(0 = disabled, exact same loss as every prior trial). Tests whether the "
                           "loss SHAPE (asymmetric FP/FN weighting) is a bottleneck, a different "
-                          "mechanism than Trial 8's sampling-level or Trial 9's per-sample-scalar "
+                          "mechanism than hardcat-sampling's sampling-level or hardcat-lossweight's per-sample-scalar "
                           "reweighting, both of which were null on 'no_line'.")
     ap.add_argument("--lane_tversky_alpha", type=float, default=0.7,
                      help="Tversky false-positive weight (higher = penalize FP more). Default 0.7 "
-                          "favors precision, targeting Trial 7/8's diagnosis that FPs disproportionately "
+                          "favors precision, targeting lane-categories/hardcat-sampling's diagnosis that FPs disproportionately "
                           "tank IoU on near-empty ground-truth masks like 'no_line'.")
     ap.add_argument("--lane_tversky_beta", type=float, default=0.3,
                      help="Tversky false-negative weight (alpha+beta need not sum to 1).")
@@ -611,19 +611,19 @@ def main():
     ap.add_argument("--flare_probability", type=float, default=0.15,
                      help="Per-image chance of applying a flare when --flare_root is set.")
     ap.add_argument("--flare_night_only", action="store_true",
-                     help="Trial 33: only ever composite a flare onto samples whose own "
-                          "timeofday is 'night' -- Trial 30's flat probability across ALL "
+                     help="flare-night: only ever composite a flare onto samples whose own "
+                          "timeofday is 'night' -- flare-flat's flat probability across ALL "
                           "conditions (including physically-implausible daytime flare) came "
                           "back null-negative; this restricts to where the premise applies.")
     ap.add_argument("--lane_context_channels", type=int, default=0,
-                     help="Trial 18: channels of drivable-area context concatenated into the lane "
+                     help="drivctx-lane: channels of drivable-area context concatenated into the lane "
                           "head's first decode conv (0 = disabled, exact same architecture as every "
                           "prior trial). Must equal --drivable_mid_channels (128 default) -- it IS "
                           "that head's own post-decode intermediate activation. Tests "
                           "IDEAS_BACKLOG.md item 16(b): conditioning lane prediction on the model's "
                           "own drivable-area/road-edge understanding, the one no_line lever not yet "
                           "attempted after independent loss/sampling/pretraining-level nulls "
-                          "(Trials 8, 9, 16, 20, 21).")
+                          "(hardcat-sampling, 9, 16, 20, 21).")
     ap.add_argument("--lane_context_allow_grad", action="store_true",
                      help="By default the drivable-context feature is detached (stop-gradient) "
                           "before reaching the lane head, isolating 'does lane_head benefit from "
@@ -634,14 +634,14 @@ def main():
                      help="DrivableSegHead's decode-stage channel width -- must match "
                           "--lane_context_channels when that's enabled.")
     ap.add_argument("--lane_mid_channels", type=int, default=128,
-                     help="Trial 19: LaneSegHead's decode-stage channel width (default 128 = "
+                     help="lane-decoder-width: LaneSegHead's decode-stage channel width (default 128 = "
                           "every prior trial's exact architecture). Direct analogue of the "
-                          "backbone-capacity lever (Trial 13/15) that gave this project's two "
+                          "backbone-capacity lever (dinov2b-base/dinov2b-cont) that gave this project's two "
                           "biggest wins -- tests decoder capacity as a broad lever, independent "
                           "of the no_line/curve-specific mechanisms already screened null "
-                          "(Trials 8, 9, 16, 18, 20, 21).")
+                          "(hardcat-sampling, 9, 16, 18, 20, 21).")
     ap.add_argument("--lora_rank", type=int, default=0,
-                     help="Trial 24 (IDEAS_BACKLOG.md item 7): LoRA rank for DINOv2's "
+                     help="lora (IDEAS_BACKLOG.md item 7): LoRA rank for DINOv2's "
                           "attention/MLP Linear layers (0 = disabled, exact same architecture/"
                           "freeze state as every prior trial). >0 freezes ONLY the wrapped "
                           "Linear layers' original weight/bias (distinct from --freeze_backbone, "
@@ -649,7 +649,7 @@ def main():
                           "delta inside the real attention/FFN forward pass -- see "
                           "models/backbone/lora.py. Tests constrained/efficient adaptation of a "
                           "partially-frozen pretrained backbone vs full fine-tuning, a distinct "
-                          "hypothesis from Trial 19's null result (more capacity in an "
+                          "hypothesis from lane-decoder-width's null result (more capacity in an "
                           "already-fully-trainable component didn't help).")
     ap.add_argument("--lora_alpha", type=float, default=16.0,
                      help="LoRA scaling = alpha/rank. Default 16 with rank=8 gives scaling=2.0.")
@@ -663,17 +663,17 @@ def main():
                           "get_optimizer's docstring) -- LoRA's B matrix starts at exactly zero "
                           "and needs a notably higher LR than full fine-tuning to move meaningfully.")
     ap.add_argument("--det_box_loss", default="l1", choices=["l1", "giou", "ciou", "diou"],
-                     help="Trial 84: RetinaNet box-regression loss (torchvision supports all four).")
+                     help="det-1232: RetinaNet box-regression loss (torchvision supports all four).")
     ap.add_argument("--det_assigner", default="iou", choices=["iou", "atss"],
-                     help="Trial 85: detection anchor assignment (iou = fixed 0.5/0.4 Matcher; atss = adaptive).")
+                     help="atss: detection anchor assignment (iou = fixed 0.5/0.4 Matcher; atss = adaptive).")
     ap.add_argument("--amp_dtype", default="fp16", choices=["fp16", "bf16"],
-                     help="Trial 80: autocast dtype. bf16 avoids fp16 overflow on large-ViT activations.")
+                     help="bf16: autocast dtype. bf16 avoids fp16 overflow on large-ViT activations.")
     ap.add_argument("--warmup_steps", type=int, default=0,
-                     help="Trial 79: linear lr ramp over this many OPTIMIZER steps (per-step, unlike "
+                     help="step-warmup: linear lr ramp over this many OPTIMIZER steps (per-step, unlike "
                           "the epoch-granular --warmup_epochs, where 1 means no warmup). 0 = off.")
     ap.add_argument("--warmup_epochs", type=int, default=None,
-                     help="Trial 25: overrides the hardcoded warmup_epochs=min(1,epochs-1) formula "
-                          "below. Root-caused from Trial 24's mid-training instability: "
+                     help="warmup-fix: overrides the hardcoded warmup_epochs=min(1,epochs-1) formula "
+                          "below. Root-caused from lora's mid-training instability: "
                           "warmup_cosine_scheduler is EPOCH-granular, and LambdaLR evaluates its "
                           "lambda once immediately at construction with epoch=0 -- with the default "
                           "formula's warmup_epochs=1, lr_lambda(0) = (0+1)/1 = 1.0, i.e. FULL lr "
@@ -683,7 +683,7 @@ def main():
                           "formula/behavior for every prior trial; pass e.g. 2 for a real 2-epoch "
                           "ramp (lr_lambda(0)=0.5, lr_lambda(1)=1.0, cosine decay from epoch 2).")
     ap.add_argument("--lane_embed_dim", type=int, default=0,
-                     help="Trial 26: LaneNet-style (Neven et al. 2018) instance-embedding branch "
+                     help="lane-embed: LaneNet-style (Neven et al. 2018) instance-embedding branch "
                           "dim (0 = disabled, embed_conv not constructed, exact same architecture "
                           "as every prior trial). See models/heads/lane_head.py's "
                           "DiscriminativeEmbeddingLoss docstring -- addresses a confirmed instance-"
@@ -706,43 +706,43 @@ def main():
     ap.add_argument("--lane_embed_dist_weight", type=float, default=1.0)
     ap.add_argument("--lane_embed_reg_weight", type=float, default=0.001)
     ap.add_argument("--embed_loss_warmup_steps", type=int, default=0,
-                     help="Trial 37: linearly ramp the discriminative embedding loss's weight "
+                     help="embed-warmup: linearly ramp the discriminative embedding loss's weight "
                           "from 0 to its configured value over this many GLOBAL steps (0 = "
                           "disabled, exact same behavior as every prior trial). Suppresses a "
                           "freshly re-initialized/widened embed_conv's disruptively large early "
                           "loss magnitude without reducing its LR for the whole run -- see "
-                          "train_epoch's docstring for the Trial 36 motivation.")
+                          "train_epoch's docstring for the embed-reinit motivation.")
     ap.add_argument("--lane_embed_lr", type=float, default=6e-4,
                      help="LR for lane_head.embed_conv specifically (used only when "
                           "--lane_embed_dim > 0), its own param group like LoRA's lora_lr. Unlike "
                           "LoRA's B matrix (zero-init, needs escape velocity), embed_conv is "
-                          "ordinarily-initialized -- this default instead reuses Trial 19's "
+                          "ordinarily-initialized -- this default instead reuses lane-decoder-width's "
                           "established 'fresh head component on a pretrained backbone' from-scratch "
                           "rate rather than LoRA's more aggressive 1e-3.")
     ap.add_argument("--lane_embed_detach_trunk", action="store_true",
-                     help="Trial 27: cuts the discriminative loss's gradient path into "
+                     help="embed-detach: cuts the discriminative loss's gradient path into "
                           "LaneSegHead's shared decode/upsample trunk (out_conv's own path is "
-                          "unaffected either way). Default (off) reproduces Trial 26 exactly -- "
+                          "unaffected either way). Default (off) reproduces lane-embed exactly -- "
                           "see LaneSegHead's docstring for the real tradeoff this isn't a strict "
                           "improvement: embed_conv can no longer shape shared features to help "
                           "itself, only read whatever the segmentation-only objective produces.")
     ap.add_argument("--drivable_multiscale_levels", type=int, default=0,
-                     help="Trial 67: fuse this many coarser pyramid levels into the drivable head (0 = off).")
+                     help="driv-multiscale: fuse this many coarser pyramid levels into the drivable head (0 = off).")
     ap.add_argument("--drivable_detail_channels", type=int, default=0,
-                     help="Trial 67: high-res detail branch on the drivable head (0 = off).")
+                     help="driv-multiscale: high-res detail branch on the drivable head (0 = off).")
     ap.add_argument("--drivable_dice_weight", type=float, default=0.0,
-                     help="Trial 67: binary soft-Dice weight on p(direct)+p(alt) (0 = off).")
+                     help="driv-multiscale: binary soft-Dice weight on p(direct)+p(alt) (0 = off).")
     ap.add_argument("--lane_detail_channels", type=int, default=0,
-                     help="Trial 60: high-resolution detail branch -- a conv stem on the raw image at 1/2 "
+                     help="lane-detail: high-resolution detail branch -- a conv stem on the raw image at 1/2 "
                           "resolution, fused (zero-init residual) into the lane head before the mask and "
                           "embedding outputs. Trained in the embed_lr group. 0 (default) = off.")
     ap.add_argument("--lane_embed_coord_refine", action="store_true",
-                     help="Trial 48: CoordConv-style zero-init residual refiner (x/y coordinate "
+                     help="coordconv: CoordConv-style zero-init residual refiner (x/y coordinate "
                           "channels + two 3x3 convs) in front of embed_conv, trained in embed_conv's "
                           "param group. Identity at init, so resuming a pre-Trial-48 checkpoint is "
-                          "exact. Default (off) reproduces Trial 26/29.")
+                          "exact. Default (off) reproduces lane-embed/detctx.")
     ap.add_argument("--temporal_cache_root", type=str, default=None,
-                     help="Trial 28: path to scripts/extract_temporal_frames.py's output "
+                     help="temporal-ctx: path to scripts/extract_temporal_frames.py's output "
                           "(e.g. data/bdd100k_temporal). None (default) fully disables the temporal "
                           "video-context branch -- byte-identical to every prior trial. Wraps "
                           "train_ds/val_ds in datasets.temporal_context.TemporalContextDataset. Not "
@@ -751,7 +751,7 @@ def main():
                           "TemporalContextDataset also REINDEXES when filtering to cache-available "
                           "samples, which would desync a sampler's precomputed weight list).")
     ap.add_argument("--lane_temporal_channels", type=int, default=0,
-                     help="Trial 28: temporal-context branch output width (0 = disabled, "
+                     help="temporal-ctx: temporal-context branch output width (0 = disabled, "
                           "temporal_aggregator not constructed, exact same architecture as every "
                           "prior trial). Must be > 0 when --temporal_cache_root is set.")
     ap.add_argument("--lane_temporal_frames", type=int, default=4,
@@ -761,7 +761,7 @@ def main():
                      help="TemporalContextAggregator's internal width.")
     ap.add_argument("--lane_temporal_lr", type=float, default=6e-4,
                      help="LR for temporal_aggregator specifically, its own param group like "
-                          "LoRA's lora_lr / Trial 26's embed_lr. A fresh, ordinarily-initialized "
+                          "LoRA's lora_lr / lane-embed's embed_lr. A fresh, ordinarily-initialized "
                           "module on a pretrained backbone -- same rationale as --lane_embed_lr's "
                           "default, not LoRA's more aggressive escape-velocity rate.")
     ap.add_argument("--temporal_mask_missing", action="store_true",
@@ -772,7 +772,7 @@ def main():
                           "coverage is sparse (a partial video download), giving an honest pilot "
                           "subset instead of a mostly-placeholder one.")
     ap.add_argument("--detection_context_channels", type=int, default=0,
-                     help="Trial 29: detection-context branch output width (0 = disabled, "
+                     help="detctx: detection-context branch output width (0 = disabled, "
                           "detection_context_encoder not constructed, exact same architecture as "
                           "every prior trial). Rasterizes the model's OWN detected vehicle boxes "
                           "(detached, no_grad -- verified not to perturb detection_head's own "
@@ -789,10 +789,10 @@ def main():
                           "(analysis/calibrate_detection_threshold.py) by default.")
     ap.add_argument("--detection_context_lr", type=float, default=6e-4,
                      help="LR for detection_context_encoder specifically, its own param group like "
-                          "LoRA's lora_lr / Trial 26's embed_lr / Trial 28's lane_temporal_lr -- a "
+                          "LoRA's lora_lr / lane-embed's embed_lr / temporal-ctx's lane_temporal_lr -- a "
                           "fresh, ordinarily-initialized module on a pretrained backbone.")
     ap.add_argument("--enhancer_hidden_channels", type=int, default=0,
-                     help="Trial 35: low-light enhancement module internal width (0 = disabled, "
+                     help="lowlight: low-light enhancement module internal width (0 = disabled, "
                           "low_light_enhancer not constructed, exact same architecture as every "
                           "prior trial). A small residual CNN, FiLM-conditioned on the existing "
                           "condition embedding, zero-initialized so it starts as the exact identity "
@@ -801,10 +801,10 @@ def main():
                           "models/backbone/low_light_enhancer.py.")
     ap.add_argument("--enhancer_lr", type=float, default=6e-4,
                      help="LR for low_light_enhancer specifically, its own param group like LoRA's "
-                          "lora_lr / Trial 26's embed_lr -- a fresh, ordinarily-initialized module "
+                          "lora_lr / lane-embed's embed_lr -- a fresh, ordinarily-initialized module "
                           "on a pretrained backbone.")
     ap.add_argument("--resa_iters", type=int, default=0,
-                     help="Trial 38: RESA (Zheng et al. AAAI 2021) long-range feature propagation "
+                     help="resa: RESA (Zheng et al. AAAI 2021) long-range feature propagation "
                           "inside the lane head (0 = disabled, not constructed, exact same "
                           "architecture as every prior trial). Iteratively shifts the lane branch's "
                           "feature map by an exponentially shrinking stride in 4 directions, "
@@ -814,10 +814,10 @@ def main():
                           "models/heads/resa.py.")
     ap.add_argument("--resa_lr", type=float, default=6e-4,
                      help="LR for RESA specifically, its own param group like LoRA's lora_lr / "
-                          "Trial 26's embed_lr -- a fresh (zero-initialized) module on a "
+                          "lane-embed's embed_lr -- a fresh (zero-initialized) module on a "
                           "pretrained backbone.")
     ap.add_argument("--cross_vehicle_sep_weight", type=float, default=0.0,
-                     help="Trial 39: Cross-Vehicle Embedding Separation (CVES) weight (0.0 = "
+                     help="cves: Cross-Vehicle Embedding Separation (CVES) weight (0.0 = "
                           "disabled, exact zero contribution to total loss, same as every prior "
                           "trial). A genuinely original auxiliary embedding-space loss: uses the "
                           "model's own detected vehicle pairs as a free, weak hint that a lane "
@@ -946,11 +946,11 @@ def main():
     if args.resume:
         ckpt = torch.load(args.resume, map_location="cpu", weights_only=False)
         # strict=False: tolerates architecture changes between the checkpoint and
-        # the current model (e.g. Trial 5 added a new upsample stage to the
+        # the current model (e.g. lane-upsample added a new upsample stage to the
         # segmentation heads) -- new layers stay randomly initialized, everything
         # else transfers. Report what didn't match so a real mismatch (e.g. wrong
         # checkpoint) is visible, not silently swallowed.
-        # Trial 18: _adapt_resume_state_dict runs FIRST so a shape-mismatched key
+        # drivctx-lane: _adapt_resume_state_dict runs FIRST so a shape-mismatched key
         # (e.g. lane_head.decode.0.weight when --lane_context_channels is on)
         # never reaches load_state_dict at all -- strict=False alone would raise
         # on that, not skip it (see that function's own docstring).
@@ -1018,7 +1018,7 @@ def main():
                          or args.oversample_crowded != 1.0)
     sampler = None
     if oversample_active:
-        # Trial 41: build_hard_category_weights now handles the ConcatDataset
+        # hardcat-concat: build_hard_category_weights now handles the ConcatDataset
         # shape --dawn_root produces (assigns flat weight=1.0 to DAWN samples),
         # so that combination is no longer forbidden. culane_root/consistency_weight/
         # temporal_cache_root still aren't handled (CULane isn't a BDD100KDataset
@@ -1071,16 +1071,16 @@ def main():
     print(f"train samples: {len(train_ds)}  val samples: {len(val_ds)}")
 
     if args.grad_ckpt:
-        # Trial 74: activation (gradient) checkpointing inside the DINOv2 encoder --
+        # grad-ckpt: activation (gradient) checkpointing inside the DINOv2 encoder --
         # recomputes each block's activations in backward instead of storing them, so
         # dinov2_large fits at high resolution on the 16GB card (~25-30% slower).
         model.backbone.dinov2.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
         print("gradient checkpointing ENABLED on the DINOv2 encoder")
     if args.trainable_prefixes:
-        # Trial 60: Trial 58 showed full fine-tunes of Trial 29 genuinely degrade
+        # lane-detail: ema showed full fine-tunes of detctx genuinely degrade
         # per-lane F1 at every epoch (not a checkpoint-selection artifact). Freeze
         # everything outside the given prefixes so a new lane component is tested
-        # on top of an UNCHANGED Trial 29 (detection/drivable stay bit-identical,
+        # on top of an UNCHANGED detctx (detection/drivable stay bit-identical,
         # and no backward pass runs through the frozen backbone).
         prefixes = tuple(args.trainable_prefixes.split(","))
         n_train = 0
@@ -1089,7 +1089,7 @@ def main():
             n_train += p.numel() if p.requires_grad else 0
         print(f"TRAINABLE PREFIXES {prefixes}: {n_train / 1e6:.2f}M trainable params, everything else frozen")
         # BatchNorm running stats (condition_encoder) update in train mode even with
-        # requires_grad=False -- the first smoke test changed 15 Trial 29 buffers.
+        # requires_grad=False -- the first smoke test changed 15 detctx buffers.
         # Keep every module with no trainable params (and its subtree) in eval mode.
         _orig_train = model.train
 
@@ -1156,7 +1156,7 @@ def main():
                 ema.save(model, str(output_dir / f"epoch{epoch + 1}_ema.pth"), epoch=epoch)
         # Defensive: with the isfinite-before-backward skip now in place this
         # shouldn't happen again, but don't let a still-pathological epoch (every
-        # single batch skipped) crash the run with a raw KeyError the way Trial 6
+        # single batch skipped) crash the run with a raw KeyError the way nan-guard
         # did -- print a clear warning and keep going instead.
         loss_str = f"{losses['total']:.4f}" if "total" in losses else "N/A (all batches skipped)"
         print(f"epoch {epoch+1}/{args.epochs} loss={loss_str} [{time.time()-t0:.0f}s]")

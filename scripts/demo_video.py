@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from analysis.visualize import load_model, render_video
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--checkpoint", default="checkpoints/watfnet_trial84.pth")
+ap.add_argument("--checkpoint", default="checkpoints/watfnet_det-1232.pth")
 ap.add_argument("--videos", nargs="+", required=True)
 ap.add_argument("--captions", nargs="*", default=None)
 ap.add_argument("--start", type=float, default=0.0, help="seconds into each clip")

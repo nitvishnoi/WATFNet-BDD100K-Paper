@@ -115,7 +115,7 @@ class DAWNDataset(PerceptionDatasetBase):
                     "weather": CONDITION_TO_WEATHER.get(cond, "undefined"),
                     "timeofday": "undefined",
                     "has_seg_labels": False,
-                    # Trial 31: made explicit now that has_seg_labels and
+                    # culane-mix: made explicit now that has_seg_labels and
                     # has_drivable_labels are independent flags -- DAWN has
                     # neither, so this stays functionally identical to before
                     # (has_seg_labels=False already excluded drivable loss too,
