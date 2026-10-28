@@ -32,7 +32,7 @@ from tqdm import tqdm
 
 from configs import WATFNetConfig
 from models.watfnet import WATFNet
-from datasets.bdd100k import BDD100KDataset
+from datasets.bdd100k import BDD100KDataset, DETECTION_INDEX
 from datasets.base import build_dataloader
 from datasets.category_derivation import derive_geometry_categories
 from datasets.weather_consistency import WeatherPairDataset, weather_pair_collate_fn
@@ -186,6 +186,16 @@ def warmup_cosine_scheduler(optimizer, warmup_epochs: int, total_epochs: int, mi
     return optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
 
 
+def merge_vehicles(labels: torch.Tensor) -> torch.Tensor:
+    """vehicle-merge: bus, train and truck become car, so the detection head learns the single
+    'vehicle' class that the YOLOP-family mAP scores instead of splitting confidence across four."""
+    car = DETECTION_INDEX["car"]
+    out = labels.clone()
+    for c in ("bus", "train", "truck"):
+        out[labels == DETECTION_INDEX[c]] = car
+    return out
+
+
 def build_lane_sample_weight(batch: dict, no_line_weight: float, curve_weight: float):
     """Per-sample lane-LOSS weight (hardcat-lossweight) -- distinct from hardcat-sampling's
     per-sample SAMPLING weight (build_hard_category_weights above). Expects
@@ -305,7 +315,8 @@ def train_epoch(model, loader, optimizer, scaler, device, grad_accum_steps: int 
                  lane_no_line_weight: float = 1.0, lane_curve_weight: float = 1.0,
                  embed_loss_warmup_steps: int = 0, embed_loss_warmup_start_step: int = 0,
                  ema=None, task_loss_weights=None,
-                 lr_warmup_steps: int = 0, lr_warmup_start_batch: int = 0):
+                 lr_warmup_steps: int = 0, lr_warmup_start_batch: int = 0,
+                 merge_vehicle_classes: bool = False):
     """nan-guard found a real failure mode GradScaler's own protection didn't fully
     catch: an entire epoch went persistently NaN partway through (not the rare
     ~0.1% isolated-batch case _accumulate_finite already handles) after mixing
@@ -348,6 +359,8 @@ def train_epoch(model, loader, optimizer, scaler, device, grad_accum_steps: int 
                    ("boxes", "box_labels", "lane_mask", "lane_instance_mask", "drivable_mask",
                     "weather_label", "timeofday_label", "has_seg_labels",
                     "has_drivable_labels", "has_det_labels")}
+        if merge_vehicle_classes:
+            targets["box_labels"] = [merge_vehicles(l) for l in targets["box_labels"]]
         targets["lane_sample_weight"] = build_lane_sample_weight(batch, lane_no_line_weight, lane_curve_weight)
         # temporal-ctx: only threaded through when TemporalContextDataset actually
         # put these keys in the batch -- every other call site (train_epoch_consistency,
@@ -586,6 +599,9 @@ def main():
                           "oversampling didn't close the no_line gap.")
     ap.add_argument("--lane_loss_curve_weight", type=float, default=1.0,
                      help="Same as --lane_loss_no_line_weight, for the 'curve' category.")
+    ap.add_argument("--merge_vehicle_classes", action="store_true",
+                    help="vehicle-merge: train detection with bus/train/truck relabelled as car "
+                         "(the YOLOP-family 'vehicle' class)")
     ap.add_argument("--lane_line_thickness", type=int, default=3,
                      help="lane-7px: width (px, at the training resolution) the train lane masks are drawn "
                           "with. RMT-PPAD trains on ~8px lanes at 1280x720 and scores against test lanes "
@@ -1145,7 +1161,8 @@ def main():
                                   task_loss_weights={"detect": args.det_loss_weight,
                                                      "drivable": args.drivable_loss_weight},
                                   lr_warmup_steps=args.warmup_steps,
-                                  lr_warmup_start_batch=epoch * len(train_loader))
+                                  lr_warmup_start_batch=epoch * len(train_loader),
+                                  merge_vehicle_classes=args.merge_vehicle_classes)
         if args.warmup_steps > 0:
             for g, base in zip(optimizer.param_groups, scheduler.get_last_lr()):
                 g["lr"] = base  # undo a ramp that did not finish this epoch before stepping

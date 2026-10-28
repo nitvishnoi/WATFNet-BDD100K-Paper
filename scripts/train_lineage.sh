@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Reproduces the full training lineage of the released WATF-Net checkpoint (det-1232), stage by
+# Reproduces the full training lineage of the released WATF-Net checkpoint (veh-1232), stage by
 # stage, with the exact arguments each stage was run with. Each stage resumes from the checkpoint
 # the previous stage KEPT (best_model.pth for stages selected by the training script's own
 # validation score, epoch1.pth for the later ones -- see the paper's Table I).
 #
-# Total: ~78 GPU-hours on one 16 GB RTX 4090 Laptop GPU. Every stage is skipped if its kept
+# Total: ~83 GPU-hours on one 16 GB RTX 4090 Laptop GPU. Every stage is skipped if its kept
 # checkpoint already exists, so the script can be stopped and resumed.
 #
 #   bash scripts/train_lineage.sh            # all stages
-#   STAGES="lane-7px det-1232" bash scripts/train_lineage.sh
+#   STAGES="veh-1232-e1 veh-1232" bash scripts/train_lineage.sh
 #
 # Bit-exact reproduction is not guaranteed (cuDNN non-determinism, data-loader order); expect
 # results within run-to-run noise of the paper's numbers.
@@ -107,7 +107,9 @@ run driv-1120 $CK/driv-1120/epoch1.pth --run_name driv-1120 $COMMON1120 \
   --resume $CK/res-1120/epoch1.pth --trainable_prefixes drivable_head --lr 1e-4 --warmup_epochs 0
 
 # lane head on ~8px lanes (RMT-PPAD's training width), focal-Tversky weighted toward missed lane
-# pixels; then the detection head alone at 1232 px. Both freeze everything else.
+# pixels; then the detection head alone at 1232 px, and two more detection-head epochs with
+# bus/truck/train relabelled as car (the merged vehicle class the benchmark scores). All freeze
+# everything else.
 HEAD1120="--data_root $DATA --backbone dinov2_base --grad_ckpt --batch_size 1 --grad_accum 12 --epochs 2
   --max_train_samples 100000 --max_val_samples 200 --eval_every 99 --amp_dtype bf16 $EMB $CTX --lr 1e-4
   --warmup_epochs 0 --lane_line_thickness 7 --save_every_epoch"
@@ -118,4 +120,11 @@ run det-1232 $CK/det-1232/epoch1.pth --run_name det-1232 $HEAD1120 --img_h 1232 
   --dawn_root $DAWN --resume $CK/lane-7px/epoch2.pth --trainable_prefixes detection_head. \
   --det_loss_weight 2.0
 
-echo "done: $CK/det-1232/epoch1.pth"
+run veh-1232-e1 $CK/veh-1232-e1/epoch1.pth --run_name veh-1232-e1 $HEAD1120 --img_h 1232 --img_w 1232 \
+  --dawn_root $DAWN --resume $CK/det-1232/epoch1.pth --trainable_prefixes detection_head. \
+  --det_loss_weight 2.0 --epochs 1 --lr 5e-5 --warmup_steps 100 --merge_vehicle_classes
+run veh-1232 $CK/veh-1232/epoch1.pth --run_name veh-1232 $HEAD1120 --img_h 1232 --img_w 1232 \
+  --dawn_root $DAWN --resume $CK/veh-1232-e1/epoch1.pth --trainable_prefixes detection_head. \
+  --det_loss_weight 2.0 --epochs 1 --lr 2.5e-5 --warmup_steps 100 --merge_vehicle_classes
+
+echo "done: $CK/veh-1232/epoch1.pth"

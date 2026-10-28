@@ -73,11 +73,36 @@ def ap50_and_recall(records, n_gt, recall_conf=0.1):
     return ap, r_at, float(recall[-1])
 
 
-def nms_vote(boxes, scores, thresh, max_det=300, vote=False):
+def soft_nms(boxes, scores, sigma, max_det=300, min_score=0.001):
+    """Gaussian Soft-NMS (Bodla et al. 2017): overlapping boxes have their score decayed by
+    exp(-IoU^2 / sigma) instead of being removed, so adjacent objects (parked cars) survive."""
+    from torchvision.ops import box_iou as _box_iou
+    sc = scores.clone()
+    keep, new_sc = [], []
+    for _ in range(min(max_det, sc.numel())):
+        i = int(sc.argmax())
+        if sc[i] < min_score:
+            break
+        keep.append(i); new_sc.append(sc[i].clone())
+        sc *= torch.exp(-_box_iou(boxes[i:i + 1], boxes)[0] ** 2 / sigma)
+        sc[i] = -1
+    keep = torch.tensor(keep, dtype=torch.long, device=boxes.device)
+    return keep, (torch.stack(new_sc) if new_sc else scores[:0])
+
+
+def nms_vote(boxes, scores, thresh, max_det=300, vote=False, soft=0.0):
     """NMS; with vote=True each kept box becomes the IoU*score-weighted mean of every
     candidate overlapping it above thresh (YOLOv5 merge-NMS), which pools the
-    localization of boxes from several TTA passes instead of discarding them."""
+    localization of boxes from several TTA passes instead of discarding them.
+    soft > 0 switches to Gaussian Soft-NMS with that sigma (thresh then only sets the vote radius)."""
     from torchvision.ops import nms, box_iou as _box_iou
+    if soft:
+        keep, kept_sc = soft_nms(boxes, scores, soft, max_det)
+        if not vote or not keep.numel():
+            return boxes[keep], kept_sc
+        w = _box_iou(boxes[keep], boxes)
+        w = (w > thresh) * w * scores[None]
+        return (w @ boxes) / w.sum(1, keepdim=True), kept_sc
     keep = nms(boxes, scores, thresh)[:max_det]
     if not vote or not keep.numel():
         return boxes[keep], scores[keep]
@@ -87,7 +112,7 @@ def nms_vote(boxes, scores, thresh, max_det=300, vote=False):
 
 
 def vehicle_decode(head, head_outputs, anchors, score_thresh=0.001, nms_thresh=0.6, max_det=300,
-                   pre_nms_topk=0, vote=False):
+                   pre_nms_topk=0, vote=False, soft=0.0):
     """vehicle-decode: decoding for SINGLE-CLASS vehicle evaluation. head.decode() keeps
     a box only if its overall top class is a vehicle and runs NMS per class, so a
     car box whose 'person' score is marginally higher is lost and car/truck
@@ -108,7 +133,7 @@ def vehicle_decode(head, head_outputs, anchors, score_thresh=0.001, nms_thresh=0
             top = sc.topk(pre_nms_topk).indices
             boxes, sc = boxes[top], sc[top]
         if sc.numel():
-            boxes, sc = nms_vote(boxes, sc, nms_thresh, max_det, vote)
+            boxes, sc = nms_vote(boxes, sc, nms_thresh, max_det, vote, soft)
         res.append((boxes, sc))
     return res
 
@@ -169,6 +194,8 @@ def main():
     ap.add_argument("--nms", type=float, default=0.6, help="detection NMS IoU threshold")
     ap.add_argument("--det_vote", action="store_true",
                     help="box voting (merge-NMS): kept boxes average the overlapping candidates' coordinates")
+    ap.add_argument("--soft_nms", type=float, default=0.0,
+                    help="Gaussian Soft-NMS sigma for vehicle detection (0 = hard NMS)")
     ap.add_argument("--det_flip", action="store_true", help="detection TTA: add the horizontally flipped image")
     ap.add_argument("--pre_nms_topk", type=int, default=0,
                     help="keep only the k highest-scoring candidates per image before NMS (0 = all)")
@@ -248,7 +275,8 @@ def main():
             driv_bin = ((dprob[:, 1] + dprob[:, 2]) > dprob[:, 0]).cpu().numpy() if args.driv_rule == "binary" \
                 else (driv_p > 0)
             if args.det_mode == "vehicle" or args.det_tta or args.det_flip:
-                dec = dict(nms_thresh=args.nms, pre_nms_topk=args.pre_nms_topk, vote=args.det_vote)
+                dec = dict(nms_thresh=args.nms, pre_nms_topk=args.pre_nms_topk, vote=args.det_vote,
+                           soft=args.soft_nms)
                 per = [[(bx * torch.tensor([NATIVE_W / S, NATIVE_H / S] * 2, device=bx.device), sc)]
                        for bx, sc in vehicle_decode(model.detection_head, out.detection_head_outputs,
                                                     out.detection_anchors, **dec)]
@@ -266,8 +294,9 @@ def main():
                 veh = []
                 for parts in per:
                     bx = torch.cat([p[0] for p in parts]); sc = torch.cat([p[1] for p in parts])
-                    if sc.numel():
-                        bx, sc = nms_vote(bx, sc, args.nms, 300, args.det_vote)
+                    # a second hard NMS over one pass is a no-op, but a second Soft-NMS would decay twice
+                    if sc.numel() and (len(parts) > 1 or not args.soft_nms):
+                        bx, sc = nms_vote(bx, sc, args.nms, 300, args.det_vote, args.soft_nms)
                     veh.append((bx.cpu().numpy(), sc.cpu().numpy()))
                 dets = None
             else:

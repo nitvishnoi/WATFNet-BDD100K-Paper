@@ -4,8 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PY=${PY:-python}
-CKPT=${CKPT:-checkpoints/watfnet_det-1232.pth}
-OUT=${OUT:-results/det-1232}
+CKPT=${CKPT:-checkpoints/watfnet_veh-1232.pth}
+OUT=${OUT:-results/veh-1232}
 COMMON="--checkpoint $CKPT --driv_rule binary --drivable_gt official --nms 0.45 --det_mode vehicle
   --pre_nms_topk 5000 --drivable_map_root data/bdd100k/drivable_maps/labels/val"
 mkdir -p $OUT

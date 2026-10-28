@@ -8,8 +8,8 @@ can never disagree:
   paper/figures/fig_qualitative.jpg  predictions on validation images from six conditions (needs GPU)
 
 Usage:
-    python scripts/make_figures.py --results results/det-1232/bdd100k_val_full.json \\
-        --checkpoint checkpoints/watfnet_det-1232.pth
+    python scripts/make_figures.py --results results/veh-1232/bdd100k_val_full.json \\
+        --checkpoint checkpoints/watfnet_veh-1232.pth
 """
 import argparse
 import json
@@ -70,7 +70,7 @@ DEV_PATH = [  # (input, label, map50, drivable, lane_iou)
     (896, "full-896", 83.3, 93.0, 39.6),
     (1008, "driv-1008", 83.9, 92.9, 39.2),
     (1120, "driv-1120", 84.2, 93.1, 39.1),
-    (1232, "det-1232", 84.6, 93.1, 38.0),
+    (1232, "veh-1232", 84.8, 93.1, 38.0),
 ]
 
 
@@ -120,7 +120,7 @@ def fig_resolution(out: Path):
         ax.plot(res, vals, color=ACCENT, linewidth=2, marker="o", markersize=5,
                 markeredgecolor=SURFACE, markeredgewidth=1.5)
         for x, v, r in zip(res, vals, DEV_PATH):
-            if r[1] in ("res-672", "det-1232"):
+            if r[1] in ("res-672", "veh-1232"):
                 ax.annotate(f"{v:.1f}", (x, v), textcoords="offset points", xytext=(0, 7),
                             ha="center", fontsize=7, color=INK)
         ax.set_xticks(res, [str(r) for r in res], fontsize=7)
@@ -257,12 +257,12 @@ def write_tables(res: dict, lane_op: dict, rmt: dict, out: Path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--results", default="results/det-1232/bdd100k_val_full.json")
-    ap.add_argument("--results_lane_op", default="results/det-1232/bdd100k_val_full_lane_t03_d2.json",
+    ap.add_argument("--results", default="results/veh-1232/bdd100k_val_full.json")
+    ap.add_argument("--results_lane_op", default="results/veh-1232/bdd100k_val_full_lane_t03_d2.json",
                     help="Same eval with --lane_thresh 0.3 --lane_dilate 2 (YOLOPv2's accuracy operating point).")
-    ap.add_argument("--results_rmtppad", default="results/det-1232/bdd100k_val_full_rmtppad_lane.json",
+    ap.add_argument("--results_rmtppad", default="results/veh-1232/bdd100k_val_full_rmtppad_lane.json",
                     help="Same eval with --lane_gt_dilate 7 --lane_dilate 1 --lane_thresh 0.125 (RMT-PPAD's protocol).")
-    ap.add_argument("--checkpoint", default="checkpoints/watfnet_det-1232.pth")
+    ap.add_argument("--checkpoint", default="checkpoints/watfnet_veh-1232.pth")
     ap.add_argument("--data_root", default="data/bdd100k")
     ap.add_argument("--out_dir", default="paper/figures")
     ap.add_argument("--skip_qualitative", action="store_true")
