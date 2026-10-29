@@ -23,22 +23,46 @@ Finally, it is designed to be practical and reproducible: the code, checkpoint, 
 
 ## Headline result
 
-Ranked against the numbers each method's own paper reports (YOLOP-family protocol, thin test lanes), **WATF-Net is #1 on recall (96.6) and lane IoU (38.0, 3.8 above the next best)**, #2 on mAP@0.5 (0.1 behind RMT-PPAD) and #3 on drivable-area mIoU (behind UMT-Net's 94.1 and YOLOPv2's 93.2). At its default lane threshold its lane accuracy (76.7) is #7; the lane-accuracy operating point is in the Results table below.
+BDD100K papers score lanes in two incompatible ways, so WATF-Net is ranked under each. **Both rankings are the same released checkpoint**; only the lane ground truth and the lane threshold differ.
 
-<p align="center"><img src="paper/figures/fig_ranking.png" width="520" alt="Rank of each model on each metric using each paper's own published numbers: WATF-Net is first on recall and lane IoU, second on vehicle mAP@0.5, third on drivable mIoU and seventh on lane accuracy"></p>
+| | (a) Wide test lanes | (b) 2 px test lanes |
+|---|---|---|
+| Checkpoint | [`watfnet_veh-1232.pth`](https://github.com/nitvishnoi/WATFNet-BDD100K-Paper/releases/download/v1.2/watfnet_veh-1232.pth) (release [v1.2](https://github.com/nitvishnoi/WATFNet-BDD100K-Paper/releases/tag/v1.2)) | same file |
+| SHA-256 | `5988e7e80662bab2abb2cc766131a9a986be71a70775fffd975cd4cfb82f88a9` | same |
+| Evaluation set | full BDD100K val, 10,000 images, 1232 px input | same |
+| Test lane labels | 2 px lines dilated 7×7 to ~8 px (RMT-PPAD's protocol) | 2 px lines (YOLOP-family protocol) |
+| WATF-Net lane threshold | 0.125, prediction dilated 1 px | 0.5 (default) |
+| Other models' numbers | RMT-PPAD's re-evaluation of them (its Table III); YOLOPv2 and UMT-Net (†) were not re-evaluated, so only their own detection and drivable numbers are ranked | each paper's own published numbers |
+| WATF-Net's ranks | **#1 recall, #1 lane accuracy (85.2), #1 lane IoU (57.7)**, #2 mAP@0.5, #3 drivable | **#1 recall, #1 lane IoU (38.0)**, #2 mAP@0.5, #3 drivable, #7 lane accuracy (76.7) |
+| Released results | [`results/veh-1232/bdd100k_val_full_rmtppad_lane.json`](results/veh-1232/bdd100k_val_full_rmtppad_lane.json) | [`results/veh-1232/bdd100k_val_full.json`](results/veh-1232/bdd100k_val_full.json) |
+| Reproduce (~70 min) | `PROTOCOLS=wide bash scripts/reproduce_ranking.sh` | `PROTOCOLS=thin bash scripts/reproduce_ranking.sh` |
 
-Reproduce it from the released checkpoint (release [v1.2](https://github.com/nitvishnoi/WATFNet-BDD100K-Paper/releases/tag/v1.2), SHA-256 verified) in one command:
+Wider test lanes are easier to hit, so every model's lane numbers are higher in (a) than in (b): RMT-PPAD's re-evaluation lifts YOLOP from 70.5 / 26.2 to 79.8 / 44.0. Lane numbers from the two tables can't be compared with each other. Detection, recall and drivable area are scored identically in both.
+
+<p align="center">
+<img src="paper/figures/fig_ranking_wide.png" width="440" alt="Ranking under wide test lanes, RMT-PPAD's re-evaluation: WATF-Net veh-1232 at lane threshold 0.125 is first on recall, lane accuracy and lane IoU, second on vehicle mAP@0.5 and third on drivable mIoU">
+<img src="paper/figures/fig_ranking_thin.png" width="440" alt="Ranking under 2 px test lanes, each paper's own numbers: WATF-Net veh-1232 at lane threshold 0.5 is first on recall and lane IoU, second on vehicle mAP@0.5, third on drivable mIoU and seventh on lane accuracy">
+</p>
+
+Reproduce both in one command. It downloads the checkpoint, verifies its SHA-256, evaluates once per protocol, checks every metric against the released results and redraws both charts:
 
 ```bash
-bash scripts/reproduce_ranking.sh
-#   downloads checkpoints/watfnet_veh-1232.pth, evaluates the full 10,000-image val set (~1 h),
-#   checks every metric against results/veh-1232/, prints the ranks and redraws the figure:
-# metric           reproduced  released  rank
-# Vehicle mAP@0.5       84.80     84.80    #2
-# Recall                96.61     96.61    #1
-# Drivable mIoU         93.10     93.10    #3
-# Lane accuracy         76.72     76.72    #7
-# Lane IoU              37.99     37.99    #1
+bash scripts/reproduce_ranking.sh          # both protocols, ~2.3 h on an RTX 4090 Laptop GPU
+# == (a) Wide test lanes (~8 px): RMT-PPAD's re-evaluation
+# metric            reproduced  released  rank
+# Vehicle mAP@0.5        84.80     84.80    #2
+# Recall                 96.61     96.61    #1
+# Drivable mIoU          93.10     93.10    #3
+# Lane accuracy          85.20     85.20    #1
+# Lane IoU               57.73     57.73    #1
+# REPRODUCED: every metric matches the released results
+# == (b) 2 px test lanes: each paper's own numbers
+# metric            reproduced  released  rank
+# Vehicle mAP@0.5        84.80     84.80    #2
+# Recall                 96.61     96.61    #1
+# Drivable mIoU          93.10     93.10    #3
+# Lane accuracy          76.72     76.72    #7
+# Lane IoU               37.99     37.99    #1
 # REPRODUCED: every metric matches the released results
 ```
 
@@ -139,7 +163,7 @@ python scripts/demo_video.py --videos my_dashcam.mp4 --out assets/my_demo.mp4
 | What | Command | Time (RTX 4090 Laptop) |
 |---|---|---|
 | Data layout | `BDD100K_ZIP_DIR=~/Downloads bash scripts/setup_data.sh` | minutes |
-| Headline ranking (Fig. 2), with a pass/fail check | `bash scripts/reproduce_ranking.sh` | ~1 h |
+| Headline rankings (Fig. 2a and 2b), with a pass/fail check | `bash scripts/reproduce_ranking.sh` | ~2.3 h |
 | Every number, table and figure | `bash scripts/reproduce_eval.sh` | ~5 h |
 | Everything, interactively, plus the demo video | `notebooks/WATF-Net_reproduce.ipynb` | ~20 min on a subset, ~4.5 h on full val |
 | Train from scratch (17 stages) | `bash scripts/train_lineage.sh` | ~83 GPU-hours |

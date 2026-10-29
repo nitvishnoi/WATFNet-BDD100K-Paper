@@ -6,7 +6,7 @@ can never disagree:
   paper/figures/fig_resolution.pdf   development path: metrics vs input resolution
   paper/figures/fig_conditions.pdf   per-weather and per-time-of-day results (needs the eval JSON)
   paper/figures/fig_qualitative.jpg  predictions on validation images from six conditions (needs GPU)
-  paper/figures/fig_ranking.pdf      per-metric rank of every model, each with its own published numbers (+ .png)
+  paper/figures/fig_ranking_{wide,thin}.pdf  per-metric rank of every model, wide and 2 px test lanes (+ .png)
 
 Usage:
     python scripts/make_figures.py --results results/veh-1232/bdd100k_val_full.json \\
@@ -178,52 +178,79 @@ RANK_COLS = [("map50", "Vehicle\nmAP@0.5"), ("recall", "Recall"), ("drivable", "
              ("lane_acc", "Lane\naccuracy"), ("lane_iou", "Lane\nIoU")]
 
 
-def ranking_table(r: dict):
-    """(names, values, ranks) for Fig. 2: every model in PUBLISHED with the numbers its own paper
-    reports (YOLOP-family protocol), plus WATF-Net from the same protocol at lane threshold 0.5.
-    Values are rounded to the reported one decimal and ties share a rank; a metric a paper does not
-    report is NaN with rank 0."""
-    table = {n: {c: v[c] for c, _ in RANK_COLS} for n, v in PUBLISHED.items()} | {"WATF-Net (ours)": {
+# The two ranking figures (Fig. 2): "wide" = RMT-PPAD's protocol (test lanes dilated to ~8 px; every
+# row but WATF-Net is RMT-PPAD's re-evaluation, its Table III), "thin" = YOLOP-family protocol (2 px
+# test lanes; every row but WATF-Net is that paper's own number, Table II). Same released checkpoint
+# in both; only the lane ground truth and WATF-Net's lane threshold differ.
+RANKING = {
+    "wide": {"title": "(a) Wide test lanes (~8 px): RMT-PPAD's re-evaluation",
+             "ours": "WATF-Net (ours)\nveh-1232, lane thr 0.125",
+             "results": "results/veh-1232/bdd100k_val_full_rmtppad_lane.json"},
+    "thin": {"title": "(b) 2 px test lanes: each paper's own numbers",
+             "ours": "WATF-Net (ours)\nveh-1232, lane thr 0.5",
+             "results": "results/veh-1232/bdd100k_val_full.json"},
+}
+# Models RMT-PPAD did not re-evaluate, added to the wide figure on detection and drivable area only
+# (their own numbers share that protocol; their 2 px lane numbers do not, so those cells stay empty).
+RANK_SELF_REPORTED = ("YOLOPv2", "UMT-Net")
+RANK_SHARED_COLS = ("map50", "recall", "drivable")
+
+
+def ranking_table(r: dict, protocol: str):
+    """(names, values, ranks, n_main) for one panel of Fig. 2. Values are rounded to the reported one
+    decimal and ties share a rank; a metric not reported (or not comparable) is NaN with rank 0. The
+    first n_main rows are the protocol's own table plus WATF-Net; in "wide" the self-reported models
+    follow, marked with a dagger."""
+    src = RMTPPAD_PROTOCOL if protocol == "wide" else PUBLISHED
+    table = {n: {c: v[c] for c, _ in RANK_COLS} for n, v in src.items()} | {RANKING[protocol]["ours"]: {
         "map50": r["vehicle_map50"], "recall": r["vehicle_recall_max"], "drivable": r["drivable_miou"],
         "lane_acc": r["lane_accuracy"], "lane_iou": r["lane_iou"]}}
+    n_main = len(table)
+    if protocol == "wide":
+        for n in RANK_SELF_REPORTED:
+            table[f"{n}\u2020"] = {c: PUBLISHED[n][c] if c in RANK_SHARED_COLS else None for c, _ in RANK_COLS}
     names = list(table)
     vals = np.array([[np.nan if table[n][c] is None else round(table[n][c], 1) for c, _ in RANK_COLS]
                      for n in names])
     ranks = np.where(np.isnan(vals), 0, 1 + (vals[None, :, :] > vals[:, None, :]).sum(1))
-    return names, vals, ranks
+    return names, vals, ranks, n_main
 
 
-def fig_ranking(res: dict, out: Path):
-    """Rank of every model on every metric, each with its own published numbers (Table II). Rows are in
-    publication order, as in Table II: an average rank would favour papers that report fewer metrics."""
-    names, vals, ranks = ranking_table(res["ALL"])
-    order = list(range(len(names)))
-    ys = list(range(len(order)))
-    fig, ax = plt.subplots(figsize=(3.5, 3.7), facecolor=SURFACE)
+def fig_ranking(res: dict, out: Path, protocol: str):
+    """One panel of Fig. 2: rank of every model on every metric under one lane protocol. Rows are in
+    the source table's order with WATF-Net last (an average rank would favour papers that report
+    fewer metrics); in "wide" the self-reported models follow below a gap."""
+    names, vals, ranks, n_main = ranking_table(res["ALL"], protocol)
+    ys = [i + (0.4 if i >= n_main else 0) for i in range(len(names))]
+    fig, ax = plt.subplots(figsize=(3.5, 0.33 * (ys[-1] + 1) + 0.75), facecolor=SURFACE)
     ax.set_facecolor(SURFACE)
-    for y, k in zip(ys, order):
+    for y, k in zip(ys, range(len(names))):
         ours = names[k].startswith("WATF")
         for j in range(len(RANK_COLS)):
             rk = int(ranks[k, j])
             ax.add_patch(plt.Rectangle((j + 0.04, y + 0.04), 0.92, 0.92,
                                        facecolor=RANK_RAMP[rk - 1] if rk else GRID,
                                        edgecolor=SURFACE, linewidth=1.5))
-            ax.text(j + 0.5, y + 0.5, f"#{rk}\n{vals[k, j]:.1f}" if rk else "–", ha="center",
+            ax.text(j + 0.5, y + 0.5, f"#{rk}\n{vals[k, j]:.1f}" if rk else "\u2013", ha="center",
                     va="center", fontsize=6.5, color="#ffffff" if 0 < rk <= 5 else INK_2 if not rk else INK,
                     fontweight="bold" if ours else "normal", linespacing=1.1)
     ax.set_xlim(0, len(RANK_COLS))
     ax.set_ylim(ys[-1] + 1, 0)
     ax.set_xticks(np.arange(len(RANK_COLS)) + 0.5, [l for _, l in RANK_COLS], fontsize=6.5, color=INK)
     ax.xaxis.tick_top()
-    ax.set_yticks(np.array(ys) + 0.5, [names[k] for k in order], fontsize=7)
+    ax.set_yticks(np.array(ys) + 0.5, names, fontsize=7)
     for t in ax.get_yticklabels():
         ours = t.get_text().startswith("WATF")
         t.set_color(INK if ours else INK_2)
         t.set_fontweight("bold" if ours else "normal")
+        if ours:
+            t.set_fontsize(6.5)
     ax.tick_params(length=0)
     for sp in ax.spines.values():
         sp.set_visible(False)
-    fig.tight_layout(pad=0.3)
+    fig.tight_layout(pad=0.3, rect=(0, 0, 1, 1 - 0.22 / fig.get_figheight()))
+    fig.text(0.01, 1 - 0.04 / fig.get_figheight(), RANKING[protocol]["title"], ha="left", va="top",
+             fontsize=7.5, color=INK)
     fig.savefig(out, facecolor=SURFACE, dpi=200)
     fig.savefig(out.with_suffix(".png"), facecolor=SURFACE, dpi=200)
     plt.close(fig)
@@ -339,7 +366,8 @@ def main():
     lane_op = json.loads((ROOT / args.results_lane_op).read_text())["results"]["ALL"]
     rmt = json.loads((ROOT / args.results_rmtppad).read_text())["results"]
     write_tables(res, lane_op, rmt, out)
-    fig_ranking(res, out / "fig_ranking.pdf")
+    fig_ranking(rmt, out / "fig_ranking_wide.pdf", "wide")
+    fig_ranking(res, out / "fig_ranking_thin.pdf", "thin")
     if not args.skip_qualitative:
         fig_qualitative(str(ROOT / args.checkpoint), ROOT / args.data_root, out / "fig_qualitative.jpg")
     print(f"figures written to {out}")
