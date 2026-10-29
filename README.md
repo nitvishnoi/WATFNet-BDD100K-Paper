@@ -23,9 +23,9 @@ Finally, it is designed to be practical and reproducible: the code, checkpoint, 
 
 ## Headline result
 
-Under RMT-PPAD's evaluation, where one group re-ran every model in its comparison with the same code and the same wide-lane ground truth, **WATF-Net ranks #1 on recall, lane accuracy and lane IoU** and #2 on mAP@0.5, 0.1 behind RMT-PPAD. It also has the best drivable-area mIoU of the re-run models. The two models marked † were not re-run: their self-reported detection and drivable numbers are included (their lane numbers use thin test lanes, so the figure shows them in parentheses without ranking them), which puts WATF-Net #3 on drivable area, behind UMT-Net (94.1) and YOLOPv2 (93.2).
+Ranked against the numbers each method's own paper reports (YOLOP-family protocol, thin test lanes), **WATF-Net is #1 on recall (96.6) and lane IoU (38.0, 3.8 above the next best)**, #2 on mAP@0.5 (0.1 behind RMT-PPAD) and #3 on drivable-area mIoU (behind UMT-Net's 94.1 and YOLOPv2's 93.2). At its default lane threshold its lane accuracy (76.7) is #7; the lane-accuracy operating point is in the Results table below.
 
-<p align="center"><img src="paper/figures/fig_ranking.png" width="520" alt="Rank of each model on each metric under the RMT-PPAD protocol: WATF-Net is first on recall, lane accuracy and lane IoU, second on vehicle mAP@0.5 and third on drivable mIoU behind the self-reported UMT-Net and YOLOPv2"></p>
+<p align="center"><img src="paper/figures/fig_ranking.png" width="520" alt="Rank of each model on each metric using each paper's own published numbers: WATF-Net is first on recall and lane IoU, second on vehicle mAP@0.5, third on drivable mIoU and seventh on lane accuracy"></p>
 
 Reproduce it from the released checkpoint (release [v1.2](https://github.com/nitvishnoi/WATFNet-BDD100K-Paper/releases/tag/v1.2), SHA-256 verified) in one command:
 
@@ -37,8 +37,8 @@ bash scripts/reproduce_ranking.sh
 # Vehicle mAP@0.5       84.80     84.80    #2
 # Recall                96.61     96.61    #1
 # Drivable mIoU         93.10     93.10    #3
-# Lane accuracy         85.20     85.20    #1
-# Lane IoU              57.73     57.73    #1
+# Lane accuracy         76.72     76.72    #7
+# Lane IoU              37.99     37.99    #1
 # REPRODUCED: every metric matches the released results
 ```
 

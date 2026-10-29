@@ -1,7 +1,7 @@
 """
-Compares a fresh RMT-PPAD-protocol evaluation with the released numbers, prints WATF-Net's rank on
-every metric against the models RMT-PPAD re-ran (plus the self-reported YOLOPv2 and UMT-Net
-on detection and drivable area), and redraws the ranking figure from the fresh run.
+Compares a fresh YOLOP-family-protocol evaluation with the released numbers, prints WATF-Net's rank
+on every metric against each published model's own numbers (Table II), and redraws the ranking
+figure from the fresh run.
 Exits non-zero if any metric differs from the reference by more than --tol.
 """
 import argparse
@@ -20,7 +20,7 @@ KEYS = {"map50": "vehicle_map50", "recall": "vehicle_recall_max", "drivable": "d
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", required=True, help="JSON written by bdd_published_protocols.py")
-    ap.add_argument("--reference", default="results/veh-1232/bdd100k_val_full_rmtppad_lane.json")
+    ap.add_argument("--reference", default="results/veh-1232/bdd100k_val_full.json")
     ap.add_argument("--out", default="results/reproduced/fig_ranking.pdf")
     ap.add_argument("--tol", type=float, default=0.05, help="max allowed difference, in points")
     ap.add_argument("--no_check", action="store_true", help="skip the comparison (subset runs)")
@@ -29,7 +29,7 @@ def main():
     ref = json.loads((ROOT / args.reference).read_text())["results"]["ALL"]
     ours = res["ALL"]
 
-    names, _, ranks, _ = ranking_table(ours)
+    names, _, ranks = ranking_table(ours)
     ours_ranks = ranks[names.index("WATF-Net (ours)")]
     failed = False
     print(f"{'metric':<16}{'reproduced':>12}{'released':>10}{'rank':>6}")
