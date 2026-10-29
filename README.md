@@ -23,7 +23,7 @@ Finally, it is designed to be practical and reproducible: the code, checkpoint, 
 
 ## Headline result
 
-Under RMT-PPAD's evaluation, where one group re-ran every model in its comparison with the same code and the same wide-lane ground truth, **WATF-Net ranks #1 on recall, lane accuracy and lane IoU** and #2 on mAP@0.5, 0.1 behind RMT-PPAD. It also has the best drivable-area mIoU of the re-run models. The two models marked † were not re-run: their self-reported detection and drivable numbers are included (their lane numbers use thin test lanes and aren't comparable), which puts WATF-Net #3 on drivable area, behind UMT-Net (94.1) and YOLOPv2 (93.2).
+Under RMT-PPAD's evaluation, where one group re-ran every model in its comparison with the same code and the same wide-lane ground truth, **WATF-Net ranks #1 on recall, lane accuracy and lane IoU** and #2 on mAP@0.5, 0.1 behind RMT-PPAD. It also has the best drivable-area mIoU of the re-run models. The two models marked † were not re-run: their self-reported detection and drivable numbers are included (their lane numbers use thin test lanes, so the figure shows them in parentheses without ranking them), which puts WATF-Net #3 on drivable area, behind UMT-Net (94.1) and YOLOPv2 (93.2).
 
 <p align="center"><img src="paper/figures/fig_ranking.png" width="520" alt="Rank of each model on each metric under the RMT-PPAD protocol: WATF-Net is first on recall, lane accuracy and lane IoU, second on vehicle mAP@0.5 and third on drivable mIoU behind the self-reported UMT-Net and YOLOPv2"></p>
 
@@ -55,11 +55,13 @@ Full BDD100K validation set (10,000 images). Two lane protocols are in use in th
 | YOLOPv2 (Aug 2022) | 83.4 | 91.1 | 93.2 | 87.3 | 27.2 |
 | TwinLiteNet (Jul 2023) | N/A | N/A | 91.3 | 77.8 | 31.1 |
 | A-YOLOM (n) (Oct 2023) | 78.0 | 85.3 | 90.5 | 81.3 | 28.2 |
-| UMT-Net (Dec 2024) | 79.6 | 92.4 | **94.1** | 77.1 | 28.5 |
+| UMT-Net (Jan 2024) | 79.6 | 92.4 | **94.1** | 77.1 | 28.5 |
 | TwinLiteNet+ (Mar 2024) | N/A | N/A | 92.9 | 81.9 | 34.2 |
 | RMT-PPAD (Aug 2025) | **84.9** | 95.4 | 92.6 | see below | see below |
 | **WATF-Net**, lane threshold 0.5 | 84.8 | **96.6** | 93.1 | 76.7 | **38.0** |
 | **WATF-Net**, lane threshold 0.3 + 2 px | 84.8 | **96.6** | 93.1 | **90.7** | 24.2 |
+
+Published rows are each paper's own numbers. UMT-Net's paper (IEEE T-IV, Jan 2024) is paywalled, so its row is from the survey [arXiv:2508.00917](https://arxiv.org/abs/2508.00917) (Table VII), whose YOLOP row matches YOLOP's own Table 3 (70.5 / 26.2).
 
 **RMT-PPAD protocol** (test lanes dilated to the ~8 px training width). Every row except ours was re-run by the RMT-PPAD authors.
 
