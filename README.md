@@ -21,6 +21,27 @@ The model is also explicitly weather-aware: it predicts weather and time-of-day 
 
 Finally, it is designed to be practical and reproducible: the code, checkpoint, evaluation outputs, and notebook are released together, making it a useful benchmark and starting point for future work on multi-task driving perception.
 
+## Headline result
+
+Under RMT-PPAD's evaluation, where one group re-ran every competing model with the same code and the same wide-lane ground truth, **WATF-Net ranks #1 on four of five metrics** (recall, drivable-area mIoU, lane accuracy and lane IoU) and #2 on mAP@0.5, 0.1 behind RMT-PPAD.
+
+<p align="center"><img src="paper/figures/fig_ranking.png" width="520" alt="Rank of each model on each metric under the RMT-PPAD protocol: WATF-Net is first on recall, drivable mIoU, lane accuracy and lane IoU, and second on vehicle mAP@0.5"></p>
+
+Reproduce it from the released checkpoint (release [v1.2](https://github.com/nitvishnoi/WATFNet-BDD100K-Paper/releases/tag/v1.2), SHA-256 verified) in one command:
+
+```bash
+bash scripts/reproduce_ranking.sh
+#   downloads checkpoints/watfnet_veh-1232.pth, evaluates the full 10,000-image val set (~1 h),
+#   checks every metric against results/veh-1232/, prints the ranks and redraws the figure:
+# metric           reproduced  released  rank
+# Vehicle mAP@0.5       84.80     84.80    #2
+# Recall                96.61     96.61    #1
+# Drivable mIoU         93.10     93.10    #1
+# Lane accuracy         85.20     85.20    #1
+# Lane IoU              57.73     57.73    #1
+# REPRODUCED: every metric matches the released results
+```
+
 ## Results
 
 Full BDD100K validation set (10,000 images). Two lane protocols are in use in the literature, and their lane numbers can't be compared with each other, so each gets its own table.
@@ -116,6 +137,7 @@ python scripts/demo_video.py --videos my_dashcam.mp4 --out assets/my_demo.mp4
 | What | Command | Time (RTX 4090 Laptop) |
 |---|---|---|
 | Data layout | `BDD100K_ZIP_DIR=~/Downloads bash scripts/setup_data.sh` | minutes |
+| Headline ranking (Fig. 2), with a pass/fail check | `bash scripts/reproduce_ranking.sh` | ~1 h |
 | Every number, table and figure | `bash scripts/reproduce_eval.sh` | ~5 h |
 | Everything, interactively, plus the demo video | `notebooks/WATF-Net_reproduce.ipynb` | ~20 min on a subset, ~4.5 h on full val |
 | Train from scratch (17 stages) | `bash scripts/train_lineage.sh` | ~83 GPU-hours |
@@ -149,7 +171,7 @@ models/     WATF-Net: DINOv2 backbone + FiLM, simple feature pyramid, detection 
 notebooks/  reproduction notebook (results, figures, per-condition analysis, demo video)
 paper/      LaTeX source, figures, compiled PDF
 results/    raw evaluation outputs (JSON) for the released checkpoint
-scripts/    data setup, checkpoint download, evaluation, figure generation, full training lineage
+scripts/    data setup, checkpoint download, evaluation, headline reproduction check, figures, training lineage
 train.py    training (all stages)
 ```
 

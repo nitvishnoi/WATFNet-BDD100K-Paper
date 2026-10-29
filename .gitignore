@@ -34,3 +34,4 @@ paper/*.synctex.gz
 # Miscellaneous
 *.tmp
 *.swp
+results/reproduced/

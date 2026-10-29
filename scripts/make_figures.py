@@ -6,6 +6,7 @@ can never disagree:
   paper/figures/fig_resolution.pdf   development path: metrics vs input resolution
   paper/figures/fig_conditions.pdf   per-weather and per-time-of-day results (needs the eval JSON)
   paper/figures/fig_qualitative.jpg  predictions on validation images from six conditions (needs GPU)
+  paper/figures/fig_ranking.pdf      per-metric rank of every model under RMT-PPAD's protocol (+ .png)
 
 Usage:
     python scripts/make_figures.py --results results/veh-1232/bdd100k_val_full.json \\
@@ -169,6 +170,53 @@ def fig_conditions(results: dict, out: Path):
     plt.close(fig)
 
 
+# blue ordinal ramp for ranks, #1 darkest; white text on the five darkest steps
+RANK_RAMP = ["#104281", "#184f95", "#1c5cab", "#256abf", "#2a78d6", "#3987e5", "#5598e7", "#6da7ec",
+             "#86b6ef", "#9ec5f4"]
+RANK_COLS = [("map50", "Vehicle\nmAP@0.5"), ("recall", "Recall"), ("drivable", "Drivable\nmIoU"),
+             ("lane_acc", "Lane\naccuracy"), ("lane_iou", "Lane\nIoU")]
+
+
+def fig_ranking(rmt: dict, out: Path):
+    """Rank of every model on every metric under RMT-PPAD's protocol (Table III). Ranks are taken on
+    the reported precision (one decimal), ties share a rank; rows are sorted by average rank."""
+    r = rmt["ALL"]
+    table = dict(RMTPPAD_PROTOCOL) | {"WATF-Net (ours)": {
+        "map50": r["vehicle_map50"], "recall": r["vehicle_recall_max"], "drivable": r["drivable_miou"],
+        "lane_acc": r["lane_accuracy"], "lane_iou": r["lane_iou"]}}
+    names = list(table)
+    vals = np.array([[round(table[n][c], 1) for c, _ in RANK_COLS] for n in names])
+    ranks = 1 + (vals[None, :, :] > vals[:, None, :]).sum(1)
+    order = np.argsort(ranks.mean(1), kind="stable")
+    fig, ax = plt.subplots(figsize=(3.5, 3.1), facecolor=SURFACE)
+    ax.set_facecolor(SURFACE)
+    for i, k in enumerate(order):
+        ours = names[k].startswith("WATF")
+        for j in range(len(RANK_COLS)):
+            rk = int(ranks[k, j])
+            ax.add_patch(plt.Rectangle((j + 0.04, i + 0.04), 0.92, 0.92, facecolor=RANK_RAMP[rk - 1],
+                                       edgecolor=SURFACE, linewidth=1.5))
+            ax.text(j + 0.5, i + 0.5, f"#{rk}\n{vals[k, j]:.1f}", ha="center", va="center", fontsize=6.5,
+                    color="#ffffff" if rk <= 5 else INK, fontweight="bold" if ours else "normal",
+                    linespacing=1.1)
+    ax.set_xlim(0, len(RANK_COLS))
+    ax.set_ylim(len(names), 0)
+    ax.set_xticks(np.arange(len(RANK_COLS)) + 0.5, [l for _, l in RANK_COLS], fontsize=6.5, color=INK)
+    ax.xaxis.tick_top()
+    ax.set_yticks(np.arange(len(names)) + 0.5, [names[k] for k in order], fontsize=7)
+    for t in ax.get_yticklabels():
+        ours = t.get_text().startswith("WATF")
+        t.set_color(INK if ours else INK_2)
+        t.set_fontweight("bold" if ours else "normal")
+    ax.tick_params(length=0)
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    fig.tight_layout(pad=0.3)
+    fig.savefig(out, facecolor=SURFACE, dpi=200)
+    fig.savefig(out.with_suffix(".png"), facecolor=SURFACE, dpi=200)
+    plt.close(fig)
+
+
 def pick_condition_images(data_root: Path, n_scan: int = 4000):
     """First validation image (sorted by name) for each showcase condition."""
     want = [("clear", "daytime", "Clear day"), ("rainy", None, "Rain"), ("snowy", None, "Snow"),
@@ -279,6 +327,7 @@ def main():
     lane_op = json.loads((ROOT / args.results_lane_op).read_text())["results"]["ALL"]
     rmt = json.loads((ROOT / args.results_rmtppad).read_text())["results"]
     write_tables(res, lane_op, rmt, out)
+    fig_ranking(rmt, out / "fig_ranking.pdf")
     if not args.skip_qualitative:
         fig_qualitative(str(ROOT / args.checkpoint), ROOT / args.data_root, out / "fig_qualitative.jpg")
     print(f"figures written to {out}")
