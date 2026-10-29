@@ -177,33 +177,57 @@ RANK_COLS = [("map50", "Vehicle\nmAP@0.5"), ("recall", "Recall"), ("drivable", "
              ("lane_acc", "Lane\naccuracy"), ("lane_iou", "Lane\nIoU")]
 
 
-def fig_ranking(rmt: dict, out: Path):
-    """Rank of every model on every metric under RMT-PPAD's protocol (Table III). Ranks are taken on
-    the reported precision (one decimal), ties share a rank; rows are sorted by average rank."""
-    r = rmt["ALL"]
+# Models RMT-PPAD did not re-run but whose self-reported (YOLOP-family) detection and drivable numbers
+# are higher than some re-run model's; ranked on those three metrics only, since their lane numbers
+# are scored against the thin 2 px test lanes and are not comparable with RMT-PPAD's wide ones.
+RANK_SELF_REPORTED = ("YOLOPv2", "UMT-Net")
+RANK_SHARED_COLS = ("map50", "recall", "drivable")
+
+
+def ranking_table(r: dict):
+    """(names, values, ranks, n_rerun) for Fig. 2. Values are rounded to the reported one decimal and
+    ties share a rank; a missing value is NaN with rank 0. The first n_rerun rows are RMT-PPAD's
+    Table III plus WATF-Net, the rest the self-reported models, marked with a dagger."""
     table = dict(RMTPPAD_PROTOCOL) | {"WATF-Net (ours)": {
         "map50": r["vehicle_map50"], "recall": r["vehicle_recall_max"], "drivable": r["drivable_miou"],
         "lane_acc": r["lane_accuracy"], "lane_iou": r["lane_iou"]}}
+    n_rerun = len(table)
+    for n in RANK_SELF_REPORTED:
+        table[f"{n}†"] = {c: PUBLISHED[n][c] if c in RANK_SHARED_COLS else None for c, _ in RANK_COLS}
     names = list(table)
-    vals = np.array([[round(table[n][c], 1) for c, _ in RANK_COLS] for n in names])
-    ranks = 1 + (vals[None, :, :] > vals[:, None, :]).sum(1)
-    order = np.argsort(ranks.mean(1), kind="stable")
-    fig, ax = plt.subplots(figsize=(3.5, 3.1), facecolor=SURFACE)
+    vals = np.array([[np.nan if table[n][c] is None else round(table[n][c], 1) for c, _ in RANK_COLS]
+                     for n in names])
+    ranks = np.where(np.isnan(vals), 0, 1 + (vals[None, :, :] > vals[:, None, :]).sum(1))
+    return names, vals, ranks, n_rerun
+
+
+def fig_ranking(rmt: dict, out: Path):
+    """Rank of every model on every metric under RMT-PPAD's protocol (Table III), plus the
+    self-reported models in RANK_SELF_REPORTED below a gap. Each block is sorted by average rank
+    over the metrics it has."""
+    names, vals, ranks, n_rerun = ranking_table(rmt["ALL"])
+    mean_rank = np.nanmean(np.where(ranks > 0, ranks, np.nan), 1)
+    order = [k for k in np.argsort(mean_rank, kind="stable") if k < n_rerun] + \
+            [k for k in np.argsort(mean_rank, kind="stable") if k >= n_rerun]
+    gap = 0.4
+    ys = [i + (gap if i >= n_rerun else 0) for i in range(len(order))]
+    fig, ax = plt.subplots(figsize=(3.5, 3.9), facecolor=SURFACE)
     ax.set_facecolor(SURFACE)
-    for i, k in enumerate(order):
+    for y, k in zip(ys, order):
         ours = names[k].startswith("WATF")
         for j in range(len(RANK_COLS)):
             rk = int(ranks[k, j])
-            ax.add_patch(plt.Rectangle((j + 0.04, i + 0.04), 0.92, 0.92, facecolor=RANK_RAMP[rk - 1],
+            ax.add_patch(plt.Rectangle((j + 0.04, y + 0.04), 0.92, 0.92,
+                                       facecolor=RANK_RAMP[rk - 1] if rk else GRID,
                                        edgecolor=SURFACE, linewidth=1.5))
-            ax.text(j + 0.5, i + 0.5, f"#{rk}\n{vals[k, j]:.1f}", ha="center", va="center", fontsize=6.5,
-                    color="#ffffff" if rk <= 5 else INK, fontweight="bold" if ours else "normal",
-                    linespacing=1.1)
+            ax.text(j + 0.5, y + 0.5, f"#{rk}\n{vals[k, j]:.1f}" if rk else "–", ha="center",
+                    va="center", fontsize=6.5, color="#ffffff" if 0 < rk <= 5 else INK_2 if not rk else INK,
+                    fontweight="bold" if ours else "normal", linespacing=1.1)
     ax.set_xlim(0, len(RANK_COLS))
-    ax.set_ylim(len(names), 0)
+    ax.set_ylim(ys[-1] + 1, 0)
     ax.set_xticks(np.arange(len(RANK_COLS)) + 0.5, [l for _, l in RANK_COLS], fontsize=6.5, color=INK)
     ax.xaxis.tick_top()
-    ax.set_yticks(np.arange(len(names)) + 0.5, [names[k] for k in order], fontsize=7)
+    ax.set_yticks(np.array(ys) + 0.5, [names[k] for k in order], fontsize=7)
     for t in ax.get_yticklabels():
         ours = t.get_text().startswith("WATF")
         t.set_color(INK if ours else INK_2)

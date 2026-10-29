@@ -1,6 +1,7 @@
 """
 Compares a fresh RMT-PPAD-protocol evaluation with the released numbers, prints WATF-Net's rank on
-every metric against the models RMT-PPAD re-ran, and redraws the ranking figure from the fresh run.
+every metric against the models RMT-PPAD re-ran (plus the self-reported YOLOPv2 and UMT-Net
+on detection and drivable area), and redraws the ranking figure from the fresh run.
 Exits non-zero if any metric differs from the reference by more than --tol.
 """
 import argparse
@@ -10,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from scripts.make_figures import RMTPPAD_PROTOCOL, RANK_COLS, fig_ranking
+from scripts.make_figures import RANK_COLS, fig_ranking, ranking_table
 
 KEYS = {"map50": "vehicle_map50", "recall": "vehicle_recall_max", "drivable": "drivable_miou",
         "lane_acc": "lane_accuracy", "lane_iou": "lane_iou"}
@@ -28,11 +29,13 @@ def main():
     ref = json.loads((ROOT / args.reference).read_text())["results"]["ALL"]
     ours = res["ALL"]
 
+    names, _, ranks, _ = ranking_table(ours)
+    ours_ranks = ranks[names.index("WATF-Net (ours)")]
     failed = False
     print(f"{'metric':<16}{'reproduced':>12}{'released':>10}{'rank':>6}")
-    for c, label in RANK_COLS:
+    for j, (c, label) in enumerate(RANK_COLS):
         v = ours[KEYS[c]]
-        rank = 1 + sum(round(m[c], 1) > round(v, 1) for m in RMTPPAD_PROTOCOL.values())
+        rank = int(ours_ranks[j])
         ok = args.no_check or abs(v - ref[KEYS[c]]) <= args.tol
         failed |= not ok
         print(f"{label.replace(chr(10), ' '):<16}{v:>12.2f}{ref[KEYS[c]]:>10.2f}{'#' + str(rank):>6}"

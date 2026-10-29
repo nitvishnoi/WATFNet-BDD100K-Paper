@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Reproduces the paper's headline comparison (Table III / Fig. 3: RMT-PPAD protocol, where WATF-Net
-# ranks first on four of five metrics) from the released v1.2 checkpoint in one command:
+# Reproduces the paper's headline comparison (Table III / Fig. 2: RMT-PPAD protocol, where WATF-Net
+# ranks first on recall and both lane metrics) from the released v1.2 checkpoint in one command:
 #   1. downloads checkpoints/watfnet_veh-1232.pth and verifies its SHA-256,
 #   2. evaluates it on the full 10,000-image BDD100K val set (~1 h on an RTX 4090 Laptop GPU),
 #   3. checks every metric against the released results/veh-1232 numbers,

@@ -23,9 +23,9 @@ Finally, it is designed to be practical and reproducible: the code, checkpoint, 
 
 ## Headline result
 
-Under RMT-PPAD's evaluation, where one group re-ran every competing model with the same code and the same wide-lane ground truth, **WATF-Net ranks #1 on four of five metrics** (recall, drivable-area mIoU, lane accuracy and lane IoU) and #2 on mAP@0.5, 0.1 behind RMT-PPAD.
+Under RMT-PPAD's evaluation, where one group re-ran every model in its comparison with the same code and the same wide-lane ground truth, **WATF-Net ranks #1 on recall, lane accuracy and lane IoU** and #2 on mAP@0.5, 0.1 behind RMT-PPAD. It also has the best drivable-area mIoU of the re-run models. The two models marked † were not re-run: their self-reported detection and drivable numbers are included (their lane numbers use thin test lanes and aren't comparable), which puts WATF-Net #3 on drivable area, behind UMT-Net (94.1) and YOLOPv2 (93.2).
 
-<p align="center"><img src="paper/figures/fig_ranking.png" width="520" alt="Rank of each model on each metric under the RMT-PPAD protocol: WATF-Net is first on recall, drivable mIoU, lane accuracy and lane IoU, and second on vehicle mAP@0.5"></p>
+<p align="center"><img src="paper/figures/fig_ranking.png" width="520" alt="Rank of each model on each metric under the RMT-PPAD protocol: WATF-Net is first on recall, lane accuracy and lane IoU, second on vehicle mAP@0.5 and third on drivable mIoU behind the self-reported UMT-Net and YOLOPv2"></p>
 
 Reproduce it from the released checkpoint (release [v1.2](https://github.com/nitvishnoi/WATFNet-BDD100K-Paper/releases/tag/v1.2), SHA-256 verified) in one command:
 
@@ -36,7 +36,7 @@ bash scripts/reproduce_ranking.sh
 # metric           reproduced  released  rank
 # Vehicle mAP@0.5       84.80     84.80    #2
 # Recall                96.61     96.61    #1
-# Drivable mIoU         93.10     93.10    #1
+# Drivable mIoU         93.10     93.10    #3
 # Lane accuracy         85.20     85.20    #1
 # Lane IoU              57.73     57.73    #1
 # REPRODUCED: every metric matches the released results
