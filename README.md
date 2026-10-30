@@ -1,4 +1,4 @@
-# WATF-Net: weather-aware multi-task driving perception on BDD100K
+# WATF-Net (Weather-And-Time-of-day FiLM Network): multi-task driving perception on BDD100K
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Paper](https://img.shields.io/badge/Paper-PDF-blue.svg)](paper/watfnet_bdd100k.pdf)
@@ -205,7 +205,7 @@ train.py    training (all stages)
 
 ```bibtex
 @misc{vishnoi2026watfnet,
-  title  = {WATF-Net: A Weather-Aware DINOv2 Multi-Task Network for Vehicle Detection,
+  title  = {WATF-Net: A Weather-and-Time-of-Day FiLM Network for Vehicle Detection,
             Drivable-Area and Lane Segmentation on BDD100K},
   author = {Vishnoi, Nitin},
   year   = {2026},

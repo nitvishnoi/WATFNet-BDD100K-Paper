@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "WATF-Net: A Weather-Aware DINOv2 Multi-Task Network for Vehicle Detection, Drivable-Area and Lane Segmentation on BDD100K"
+title: "WATF-Net: A Weather-and-Time-of-Day FiLM Network for Vehicle Detection, Drivable-Area and Lane Segmentation on BDD100K"
 authors:
   - family-names: Vishnoi
     given-names: Nitin
