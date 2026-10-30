@@ -1,0 +1,237 @@
+% DSN 2027 Research Track, Practical Experience Report. Double-blind: no author names, affiliations or identifying links.
+\documentclass[10pt,conference,compsoc]{IEEEtran}
+\usepackage{cite}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage[pdfauthor={},pdftitle={},pdfsubject={},pdfkeywords={},pdfcreator={},pdfproducer={},hidelinks]{hyperref}
+\makeatletter\newcommand{\inputrows}[1]{\@@input #1 }\makeatother
+% anonymized artifact link for review; replace with the public repository in the camera-ready version
+\newcommand{\artifacturl}{\url{https://anonymous.4open.science/r/WATFNet-DSN27}}
+
+\begin{document}
+
+\title{Two Lane Protocols, Wrong Labels and fp16 Overflow:\\Lessons from Building a Reproducible Multi-Task Driving Perception Model}
+
+\author{\IEEEauthorblockN{Anonymous submission \#\,---}
+\IEEEauthorblockA{Paper type: Practical Experience Report}}
+
+\maketitle
+
+\begin{abstract}
+We report practical experience building and evaluating a camera-based multi-task perception network for automated driving that detects vehicles and segments the drivable area and lane lines. The model uses a DINOv2 backbone conditioned on weather and time of day, and was trained on one 16\,GB laptop GPU. On the 10{,}000-image BDD100K validation set it reaches 84.8 vehicle mAP@0.5, 96.6 recall, 93.1 drivable-area mIoU and 38.0 lane IoU, the highest published lane IoU. The more transferable lessons concern how such results go wrong. Two incompatible lane protocols coexist in the literature and move one metric's rank from first to seventh. Rasterized drivable labels disagree with the official maps by 5\% IoU. fp16 overflow masqueraded as backbone-capacity instability. Night and precipitation degrade specific tasks, and annotation conventions break zero-shot transfer. One script reproduces every number from the released checkpoint.
+\end{abstract}
+
+\begin{IEEEkeywords}
+dependable perception, automated driving, evaluation methodology, reproducibility, adverse conditions, numerical stability
+\end{IEEEkeywords}
+
+\section{Introduction}
+Camera perception is a safety-relevant component of driver-assistance and automated-driving systems: every frame must yield the other vehicles, the drivable surface and the lane markings. Its dependability rests on two things that are easy to get wrong. The first is the model, which must keep working across weather, lighting and datasets. The second is the evidence: the benchmark numbers that decide which model is deployed, which are only as good as the protocol, the labels and the numerical pipeline behind them.
+
+We built a multi-task network, WATF-Net, on the BDD100K benchmark~\cite{bdd100k}, where a family of multi-task models is compared~\cite{yolop,hybridnets,yolopv2,twinlitenet,twinliteplus,ayolom,umtnet,rmtppad}. It uses a DINOv2 foundation-model backbone~\cite{dinov2} conditioned on a predicted weather and time-of-day embedding. The released model is competitive with or better than the published state of the art. This report is less about that result than about what we learned while producing it, which we believe applies to anyone who builds or assesses learned perception components:
+\begin{itemize}
+\item \textbf{Benchmark protocols silently diverge.} Two lane-line protocols with different ground-truth widths coexist, and so does a recall definition that differs from its documentation. Under one protocol our lane accuracy ranks first, under the other seventh, with the same checkpoint (Section~\ref{sec:protocol}).
+\item \textbf{Label errors outweigh architecture.} A common way of rasterizing BDD100K's drivable-area polygons agrees with the official maps at only 0.950 IoU. Fixing it gained more than any architectural change (Section~\ref{sec:labels}).
+\item \textbf{Numerical failures masquerade as model failures.} Training instability that looked like a capacity limit of larger backbones was fp16 overflow (Section~\ref{sec:numerics}).
+\item \textbf{Aggregate scores hide condition-specific degradation,} and annotation conventions break cross-dataset transfer entirely (Section~\ref{sec:conditions}).
+\item \textbf{Reproducibility can be made mechanical.} One released script re-runs the full evaluation from the released checkpoint and checks every reported number to within 0.05 points (Section~\ref{sec:repro}).
+\end{itemize}
+
+\section{System and Setup}
+\subsection{Model}
+Fig.~\ref{fig:arch} summarizes the network. A small convolutional condition encoder predicts BDD100K's weather (7 classes) and time-of-day (4 classes) labels from the image and emits a 64-dimensional embedding $e$. A DINOv2-base ViT (86M parameters) provides hidden states at layers 3, 6, 9 and 12. Each is modulated by FiLM~\cite{film}, $f \leftarrow f\odot(1+\gamma(e)) + \beta(e)$ with zero-initialized $\gamma,\beta$, and a ViTDet-style simple feature pyramid~\cite{vitdet} turns them into four 256-channel levels. Three heads share the pyramid: a RetinaNet detection head~\cite{retinanet}; a lane head (BCE and Dice loss) with an 8-dimensional instance embedding trained with a discriminative loss~\cite{discloss} and clustered by mean shift, which also reads the model's own decoded detections as a no-gradient occupancy map; and a three-class drivable-area head. The model has 99.3M parameters.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=1pt, minimum height=0.72cm, align=center, font=\scriptsize, fill=white, inner sep=3pt},
+  key/.style={draw, rounded corners=1pt, minimum height=0.72cm, align=center, font=\scriptsize, fill=gray!16, line width=0.8pt, inner sep=3pt},
+  arr/.style={-{Stealth[length=1.8mm]}, thin}
+]
+\node[box] (img) at (0,0) {Camera frame\\$1232\times1232$};
+\node[key] (cond) at (2.9,1.6) {Condition encoder\\weather / time-of-day};
+\node[box, minimum width=2.4cm] (vit) at (2.9,0) {DINOv2-B ViT\\layers 3/6/9/12};
+\node[key] (film) at (5.5,0) {FiLM\\per level};
+\node[box] (fpn) at (7.6,0) {Simple feature\\pyramid (4 levels)};
+\node[box, minimum width=2.6cm] (det) at (10.6,2.05) {RetinaNet\\detection head};
+\node[key, minimum width=2.6cm] (ctx) at (10.6,0.95) {Detection-context\\encoder};
+\node[box, minimum width=2.6cm] (lane) at (10.6,-0.15) {Lane head\\mask + 8-d embedding};
+\node[box, minimum width=2.6cm] (driv) at (10.6,-1.35) {Drivable head\\3 classes};
+\node[box] (o1) at (13.6,2.05) {Boxes};
+\node[box] (o2) at (13.6,-0.15) {Lane lines\\(+ instances)};
+\node[box] (o3) at (13.6,-1.35) {Drivable area};
+\draw[arr] (img) -- (vit);
+\draw[arr] (img.north) |- (cond.west);
+\draw[arr] (vit) -- (film);
+\draw[arr] (cond.east) -| node[pos=0.25, above, font=\tiny] {embedding} (film.north);
+\draw[arr] (film) -- (fpn);
+\draw[arr] (fpn.east) -- ++(0.4,0) |- (det.west);
+\draw[arr] (fpn.east) -- ++(0.4,0) |- (lane.west);
+\draw[arr] (fpn.east) -- ++(0.4,0) |- (driv.west);
+\draw[arr] (det) -- node[right, font=\tiny] {decoded, no-grad} (ctx);
+\draw[arr] (ctx) -- (lane);
+\draw[arr] (det) -- (o1);
+\draw[arr] (lane) -- (o2);
+\draw[arr] (driv) -- (o3);
+\end{tikzpicture}
+\caption{WATF-Net. One DINOv2-base backbone, modulated per pyramid level by a predicted weather and time-of-day embedding (FiLM), feeds three task heads. The lane head also receives the model's own detections through a detection-context encoder. Shaded blocks are the conditioning paths.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Training and data}
+Training uses the 70{,}000 BDD100K training images, plus the 1{,}027 DAWN adverse-weather images~\cite{dawn} for detection only. The input resolution grows in stages from 518 to 1232 pixels, each stage initialized from the previous one; after each increase only the drivable-area head is retrained for one epoch with everything else frozen, which recovers drivable accuracy lost as shared features move toward detection. Head-only stages follow: the lane head on 7-pixel-wide lane masks with a focal-Tversky term, then the detection head at 1232 pixels, finally with bus, truck and train merged into the single vehicle class the benchmark scores (+0.2 mAP@0.5). The full chain of 17 stages took about 83 GPU-hours on one NVIDIA RTX 4090 Laptop GPU (16\,GB). Every number below is on the full 10{,}000-image validation set; as BDD100K has no public test labels for these tasks, checkpoints and the NMS and lane thresholds were selected on validation subsets, which we disclose as a source of optimism.
+
+\section{Lesson 1: Benchmark Protocols Silently Diverge}
+\label{sec:protocol}
+Most methods follow YOLOP's protocol~\cite{yolop}: car, bus, truck and train merged into one class, AP at IoU 0.5 in native $1280\times720$ coordinates; drivable mIoU over \{background, drivable\} at $640\times360$; lane accuracy (lane-pixel recall) and lane IoU against lanes drawn 2 pixels wide. We re-implemented it and checked it against YOLOP's reference code. Two divergences surfaced.
+
+\textbf{Recall is not what it says.} YOLOP's code defines a 0.1 confidence for reading recall but never applies it; the reported value is the maximum along the precision-recall curve with detections kept down to 0.001. Our model's recall is 96.6 under that definition and 91.7 at confidence 0.1. A reader comparing a recall at a deployment threshold against published numbers would be misled by five points.
+
+\textbf{Two lane ground truths.} Training lanes in this family are drawn about 8 pixels wide, but test lanes 2 pixels wide. RMT-PPAD~\cite{rmtppad} therefore dilates the test lanes with a $7\times7$ kernel and re-scores earlier models; YOLOP's lane IoU is 26.2 under the original protocol and 44.0 under the dilated one. Both sets of numbers are now cited side by side in the literature, often without the protocol. Fig.~\ref{fig:ranking} ranks one checkpoint under each. With wide test lanes it is first on lane accuracy (85.2) and lane IoU (57.7); with 2-pixel test lanes it is still first on lane IoU (38.0, 3.8 above TwinLiteNet+~\cite{twinliteplus}) but seventh on lane accuracy (76.7). Lane accuracy also moves along a single curve with the binarization threshold: at threshold 0.3 with 2-pixel dilation it is 90.7, at the cost of 24.2 IoU. A rank is a statement about a protocol and an operating point, not about a model.
+
+Table~\ref{tab:main} gives the 2-pixel comparison. Our detection (84.8) is 0.1 below RMT-PPAD, within run-to-run noise, and drivable mIoU (93.1) is 1.0 below UMT-Net~\cite{umtnet}, whose numbers we could take only from a survey~\cite{mtlsurvey}; the survey's YOLOP row matches YOLOP's own paper.
+
+\begin{table}[t]
+\caption{BDD100K validation, YOLOP-family protocol (2\,px test lanes). Published numbers are self-reported; -- = not reported under this protocol. RMT-PPAD's lane numbers use wide test lanes and appear in Fig.~\ref{fig:ranking}a.}
+\label{tab:main}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+& \multicolumn{2}{c}{Vehicle det.} & Drivable & \multicolumn{2}{c}{Lane line} \\
+\cmidrule(lr){2-3}\cmidrule(lr){5-6}
+Method & mAP50 & Recall & mIoU & Acc. & IoU \\
+\midrule
+\inputrows{figures/tab_main.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.49\textwidth]{figures/fig_ranking_wide.pdf}\hfill
+\includegraphics[width=0.49\textwidth]{figures/fig_ranking_thin.pdf}
+\caption{Rank (\#1 = best) and value of every model on every metric under the two lane protocols; darker is a better rank, -- = not reported. Both WATF-Net rows are the same released checkpoint on the full validation set; only the lane ground truth and lane threshold differ. (a)~RMT-PPAD's protocol: test lanes dilated to ${\sim}8$\,px, WATF-Net lane threshold 0.125. Other rows are RMT-PPAD's re-evaluation; $\dagger$: not re-evaluated by RMT-PPAD, ranked on their own detection and drivable numbers only. (b)~YOLOP-family protocol: 2\,px test lanes, threshold 0.5. Other rows are each paper's own numbers. Ties share a rank.}
+\label{fig:ranking}
+\end{figure*}
+
+\section{Lesson 2: Label Errors Outweigh Architecture}
+\label{sec:labels}
+BDD100K annotates drivable areas as polygons with B\'ezier control points, and also ships official rasterized maps. Treating the control points as polygon corners, an easy and widespread shortcut, yields masks that agree with the official maps at only 0.950 binary IoU on 300 validation images (direct 0.938, alternative 0.978). Retraining only the drivable head on the official maps, all else frozen, raised drivable mIoU from 91.3 to 92.7 and the dataset's three-class mean IoU from 73.6 to 77.3 on 2{,}000 validation images. Three head-architecture changes we tried in the same period (multi-scale context fusion, an image-detail stem, Dice loss) all reduced it. The lane head shows the same pattern from the other side: retraining it on lane masks as wide as the ground truth it is scored against was the step that made it lead under the wide-lane protocol. Before changing a model, check that its labels are the ones it will be judged on. Input resolution, by contrast, was a steady lever for detection (Fig.~\ref{fig:resolution}): 78.9 mAP@0.5 at 672 pixels, 84.2 at 1120, and +0.4 from a detection-head retrain at 1232, after which a further step to 1344 pixels lowered it. Lane IoU peaked at 896 pixels.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig_resolution.pdf}
+\caption{Full-validation metrics of the selected checkpoint at each input resolution of the training lineage. Detection used NMS 0.6 before the 896 stage, 0.5 from it and 0.45 at 1232. Drivable ground truth switched from rasterized polygons to the official maps at 896.}
+\label{fig:resolution}
+\end{figure*}
+
+\section{Lesson 3: Numerical Failures Masquerade as Model Failures}
+\label{sec:numerics}
+Larger backbones (DINOv2-large, DINOv3-large~\cite{dinov3}) trained unstably: non-finite batches rose from about 11 per epoch for the base models to 104 and then 258, and accuracy degraded epoch by epoch. The natural reading is a capacity or optimization limit. It was not. The overflows were in the lane and embedding losses, and re-running the same 8{,}000 images from the same checkpoint gave 22 skipped batches in fp16 against 1 in bf16, at equal speed. In bf16 the large backbone trained stably (11 per epoch) and improved on every metric. Our training loop skips and counts non-finite batches instead of crashing; without that counter in the logs, the failure would have looked like a slowly diverging model rather than a numerical-format fault. Table~\ref{tab:negative} lists this and the other interventions that did not beat the released lineage, which we report because negative results are what keep others from repeating them.
+
+\begin{table}[t]
+\caption{Interventions that did not beat \texttt{driv-1120} (first 2{,}000 validation images).}
+\label{tab:negative}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Intervention & mAP50 & Driv. & Lane IoU \\
+\midrule
+\texttt{driv-1120} & 84.2 & 93.0 & 38.9 \\
+\midrule
+DINOv3-B, 1024\,px & 83.2 & 92.1 & 37.9 \\
+DINOv3-B, 1152\,px + drivable head & 83.8 & 91.1 & 38.1 \\
+DINOv3-L, 1024\,px, fp16 & 81.0 & 88.1 & 33.4 \\
+DINOv3-L, 1024\,px, bf16 & 81.5 & 90.3 & 35.0 \\
+Detection head + GIoU box loss & 84.1 & 93.0 & 38.9 \\
+Detection head + ATSS assignment & 83.8 & 93.0 & 38.9 \\
+Detection loss $\times3$ + drivable head & 84.3 & 93.1 & 38.4 \\
+Two more epochs at 1120 + drivable head & 84.4 & 93.1 & 38.2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Lesson 4: Aggregates Hide Operating-Condition Failures}
+\label{sec:conditions}
+\textbf{Weather and time of day.} Table~\ref{tab:conditions} splits the validation set by BDD100K's attributes. Night is the hardest condition for detection and lanes (79.9 mAP@0.5 and 35.8 lane IoU over 3{,}929 images, against 87.3 and 39.5 by day), while the drivable area barely changes (92.6 against 93.5). Rain and snow hit the drivable area instead: its three-class mean IoU falls to 72.0 and 72.6 against 80.1 in clear weather, while detection holds. Each task therefore has its own weak condition, which a single aggregate cannot reveal and a single runtime monitor cannot cover. Fog occurs in only 13 validation images, too few for any conclusion, and the condition encoder misreads our fog example as clear night (Fig.~\ref{fig:qualitative}): a learned condition signal is itself a component that can fail.
+
+\textbf{Cross-dataset transfer.} Evaluated zero-shot with the official evaluators, the model reaches only 14.2 F1 on CULane~\cite{culane} and 1.1\% accuracy on TuSimple. The failure is structural. BDD100K annotates both edges of each painted marking and includes crosswalks and curbs, so the model predicts 10.8 lanes per TuSimple image against 3.6 annotated, and TuSimple's evaluator scores zero for any image with more than two extra predictions. Keeping the five longest predictions raises accuracy to 82.8, still far from the 96--97 of specialized methods~\cite{clrnet}. A model can be right by one dataset's convention and wrong by another's.
+
+\textbf{Timing.} In fp16 the network runs at 10.9 FPS at 1232 pixels and 39.8 FPS at 672 on the training GPU, but mean-shift lane-instance clustering on the CPU takes 195--300\,ms per frame and caps end-to-end throughput at 3--5 FPS. The bottleneck of the deployed pipeline is not the neural network.
+
+\begin{table}[t]
+\caption{Full validation set by weather and time of day (``undefined'' omitted). Driv.\,3c = BDD100K three-class mean IoU.}
+\label{tab:conditions}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}lrccccc@{}}
+\toprule
+Condition & Images & mAP50 & Recall & Driv. & Lane IoU & Driv.\,3c \\
+\midrule
+\inputrows{figures/tab_conditions.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_qualitative.jpg}
+\caption{Predictions on BDD100K validation images in six conditions: drivable area (green: direct, blue: alternative), lane lines (yellow), detections (boxes) and the model's own weather and time-of-day estimate (top left). The fog example is estimated as clear night.}
+\label{fig:qualitative}
+\end{figure*}
+
+\section{Lesson 5: Make Reproduction Mechanical}
+\label{sec:repro}
+Given Lessons 1--3, we treat every reported number as a claim that must be re-checkable without us. We release the checkpoint with its SHA-256 digest, the raw evaluation outputs as JSON, the command of each of the 17 training stages, and a script that downloads the checkpoint, verifies the digest, re-runs the full-validation evaluation under both lane protocols, regenerates both panels of Fig.~\ref{fig:ranking} and fails if any metric differs from the released value by more than 0.05 points. A complete run took about 2.3 hours on the training GPU and reproduced all ten numbers of Fig.~\ref{fig:ranking} for our model, the largest deviation being 0.01 mAP@0.5. The same discipline caught most of the problems in this report: each one first appeared as a number that did not match another.
+
+\section{Threats to Validity}
+\textbf{Selection on validation data.} Checkpoints, the NMS threshold and the lane operating points were chosen on subsets of the validation set that is also used for reporting, because BDD100K's test labels for these tasks are not public; this biases our numbers upward, as it does for the other methods evaluated on the same split. \textbf{Comparison numbers.} Other methods' numbers are taken from their papers, or from RMT-PPAD's re-evaluation where marked, not re-run by us; UMT-Net's come from a survey. \textbf{Wide-lane labels.} RMT-PPAD distributes its dilated test masks separately; we rebuilt them from the BDD100K polylines with the kernel the paper describes, so our wide-lane numbers may differ slightly from a run on its masks. \textbf{Small gaps.} The 0.1 mAP@0.5 gap to RMT-PPAD is within run-to-run noise: an exponential moving average of the detection head, head averaging and a residual detection adapter all changed mAP@0.5 on the first 2{,}000 validation images by less than 0.05. \textbf{Single dataset.} All lessons are drawn from one benchmark and one model family.
+
+\section{Related Work}
+YOLOP~\cite{yolop} introduced the three-task BDD100K benchmark protocol; HybridNets~\cite{hybridnets}, YOLOPv2~\cite{yolopv2}, TwinLiteNet(+)~\cite{twinlitenet,twinliteplus}, A-YOLOM~\cite{ayolom}, UMT-Net~\cite{umtnet} and RMT-PPAD~\cite{rmtppad} followed, all with convolutional or hybrid backbones; a recent survey collects their results~\cite{mtlsurvey}. DINOv2~\cite{dinov2} and DINOv3~\cite{dinov3} are self-supervised foundation backbones, and ViTDet~\cite{vitdet} showed that a plain ViT is a competitive detection backbone. LaneNet~\cite{lanenet} clusters lane pixels with a discriminative embedding, while row-anchor and curve methods~\cite{ufld,clrnet} dominate CULane and TuSimple. FiLM~\cite{film} conditions a network on side information; DAWN~\cite{dawn} provides real adverse-weather images. Our contribution is not a new architecture but an account of the evaluation, labeling and numerical pitfalls met while applying these components, and of the means that exposed them.
+
+\section{Conclusion}
+A DINOv2-based multi-task network, trained on one laptop GPU, reaches the highest published lane IoU on BDD100K and is within 0.1 mAP@0.5 and 1.0 drivable mIoU of the best published detection and drivable-area results. The changes that mattered most were not architectural: correct labels, labels as wide as the ground truth they are scored against, resolution, and the right numerical format. For assessing learned perception, we draw three practical conclusions: state the protocol and operating point with every number, report per-condition and cross-dataset results next to aggregates, and release a script that checks the published numbers automatically.
+
+\section*{Artifact Availability}
+Code, the checkpoint, raw evaluation outputs and the reproduction script are available (anonymized for review) at \artifacturl.
+
+\section*{AI Tool Usage}
+We used Claude (Anthropic), an AI coding and writing assistant, to help write parts of the training, evaluation and figure-generation scripts and to draft and edit parts of the manuscript text. The authors designed the experiments, ran every training and evaluation, checked all reported numbers against the released evaluation outputs with the reproduction script of Section~\ref{sec:repro}, and revised all text. No reported data or results were generated by an AI tool.
+
+\begin{thebibliography}{00}
+\bibitem{bdd100k} F. Yu \emph{et al.}, ``BDD100K: A diverse driving dataset for heterogeneous multitask learning,'' in \emph{Proc. IEEE/CVF CVPR}, 2020.
+\bibitem{yolop} D. Wu \emph{et al.}, ``YOLOP: You only look once for panoptic driving perception,'' \emph{Machine Intelligence Research}, 2022.
+\bibitem{hybridnets} D. Vu, B. Ngo, and H. Phan, ``HybridNets: End-to-end perception network,'' \emph{arXiv:2203.09035}, 2022.
+\bibitem{yolopv2} C. Han \emph{et al.}, ``YOLOPv2: Better, faster, stronger for panoptic driving perception,'' \emph{arXiv:2208.11434}, 2022.
+\bibitem{twinlitenet} Q.-H. Che \emph{et al.}, ``TwinLiteNet: An efficient and lightweight model for driveable area and lane segmentation in self-driving cars,'' \emph{arXiv:2307.10705}, 2023.
+\bibitem{twinliteplus} Q.-H. Che \emph{et al.}, ``TwinLiteNet+: An enhanced multi-task segmentation model for autonomous driving,'' \emph{Computers and Electrical Engineering}, 2025, arXiv:2403.16958.
+\bibitem{ayolom} J. Wang, Q. M. J. Wu, and N. Zhang, ``You only look at once for real-time and generic multi-task,'' \emph{IEEE Trans. Veh. Technol.}, 2024.
+\bibitem{rmtppad} J. Wang, Q. M. J. Wu, K. Suto, and N. Zhang, ``RMT-PPAD: Real-time multi-task learning for panoptic perception in autonomous driving,'' \emph{arXiv:2508.06529}, 2025.
+\bibitem{umtnet} S. Chen, L. Zheng, L. Huang, J. Bai, X. Zhu, and Z. Ma, ``UMT-Net: A uniform multi-task network with adaptive task weighting,'' \emph{IEEE Trans. Intell. Veh.}, vol.~9, no.~1, pp.~2304--2317, Jan. 2024.
+\bibitem{mtlsurvey} J. Wang, F. Pourpanah, Q. M. J. Wu, and N. Zhang, ``A survey on deep multi-task learning in connected autonomous vehicles,'' \emph{arXiv:2508.00917}, 2025.
+\bibitem{dinov2} M. Oquab \emph{et al.}, ``DINOv2: Learning robust visual features without supervision,'' \emph{Trans. Mach. Learn. Res.}, 2024.
+\bibitem{dinov3} O. Sim\'eoni \emph{et al.}, ``DINOv3,'' \emph{arXiv:2508.10104}, 2025.
+\bibitem{vitdet} Y. Li, H. Mao, R. Girshick, and K. He, ``Exploring plain vision transformer backbones for object detection,'' in \emph{Proc. ECCV}, 2022.
+\bibitem{retinanet} T.-Y. Lin, P. Goyal, R. Girshick, K. He, and P. Doll\'ar, ``Focal loss for dense object detection,'' in \emph{Proc. IEEE ICCV}, 2017.
+\bibitem{lanenet} D. Neven, B. De Brabandere, S. Georgoulis, M. Proesmans, and L. Van Gool, ``Towards end-to-end lane detection: An instance segmentation approach,'' in \emph{Proc. IEEE IV}, 2018.
+\bibitem{discloss} B. De Brabandere, D. Neven, and L. Van Gool, ``Semantic instance segmentation with a discriminative loss function,'' \emph{arXiv:1708.02551}, 2017.
+\bibitem{ufld} Z. Qin, H. Wang, and X. Li, ``Ultra fast structure-aware deep lane detection,'' in \emph{Proc. ECCV}, 2020.
+\bibitem{clrnet} T. Zheng \emph{et al.}, ``CLRNet: Cross layer refinement network for lane detection,'' in \emph{Proc. IEEE/CVF CVPR}, 2022.
+\bibitem{culane} X. Pan, J. Shi, P. Luo, X. Wang, and X. Tang, ``Spatial as deep: Spatial CNN for traffic scene understanding,'' in \emph{Proc. AAAI}, 2018.
+\bibitem{film} E. Perez, F. Strub, H. de Vries, V. Dumoulin, and A. Courville, ``FiLM: Visual reasoning with a general conditioning layer,'' in \emph{Proc. AAAI}, 2018.
+\bibitem{dawn} M. A. Kenk and M. Hassaballah, ``DAWN: Vehicle detection in adverse weather nature dataset,'' \emph{arXiv:2008.05402}, 2020.
+\end{thebibliography}
+
+\end{document}
