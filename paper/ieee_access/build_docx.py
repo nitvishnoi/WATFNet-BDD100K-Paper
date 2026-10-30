@@ -402,7 +402,8 @@ class Numbering:
 
 
 def build_body(tex, refs, imgs, numbering):
-    body = tex[tex.index(r"\maketitle") + len(r"\maketitle"):tex.index(r"\section*{Acknowledgment}")]
+    end = tex.find(r"\section*{Acknowledgment}")
+    body = tex[tex.index(r"\maketitle") + len(r"\maketitle"):end if end >= 0 else tex.index(r"\begin{thebibliography}")]
     number_labels(tex[tex.index(r"\maketitle"):], refs)
     h2_abstract = re.search(r'<w:num w:numId="40"[^>]*><w:abstractNumId w:val="(\d+)"', numbering.xml).group(1)
     bullet_id = numbering.bullet()
@@ -496,8 +497,10 @@ def build(template, out_docx):
     keywords = re.search(r"\\begin\{keywords\}(.*?)\\end\{keywords\}", tex, re.S).group(1).strip()
     address = re.search(r"\\address\[1\]\{([^(]*?)\s*\(", tex).group(1)
     email = re.search(r"e-mail: ([^)]+)\)", tex).group(1)
-    ack = tex[tex.index(r"\section*{Acknowledgment}") + len(r"\section*{Acknowledgment}"):tex.index(r"\begin{thebibliography}")]
-    ack = re.sub(r"(?m)^%.*\n", "", ack).strip()
+    ack = ""
+    if r"\section*{Acknowledgment}" in tex:
+        ack = tex[tex.index(r"\section*{Acknowledgment}") + len(r"\section*{Acknowledgment}"):tex.index(r"\begin{thebibliography}")]
+        ack = re.sub(r"(?m)^%.*\n", "", ack).strip()
     bio = re.search(r"\\begin\{IEEEbiographynophoto\}\{([^}]*)\}\n(?:%.*\n)?(.*?)\n\\end", tex, re.S)
 
     head = doc[:doc.index("<w:body>") + len("<w:body>")]
@@ -528,7 +531,7 @@ def build(template, out_docx):
     bib = re.findall(r"\\bibitem\{([^}]+)\}\s*(.*?)(?=\\bibitem|\\end\{thebibliography\})", tex, re.S)
     bib = sorted(bib, key=lambda kv: refs.cite[kv[0]])
     assert [refs.cite[k] for k, _ in bib] == list(range(1, len(bib) + 1)), "uncited or missing references"
-    tail = para("H1", [("ACKNOWLEDGMENT", {})]) + para("PARA", runs(ack, refs))
+    tail = para("H1", [("ACKNOWLEDGMENT", {})]) + para("PARA", runs(ack, refs)) if ack else ""
     tail += para("H1", [("REFERENCES", {})])
     tail += "".join(para("References", runs(t.strip(), refs)) for _, t in bib)
     tail += (f'<w:p><w:pPr><w:pStyle w:val="AUBios"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">'
