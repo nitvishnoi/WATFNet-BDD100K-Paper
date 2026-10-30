@@ -1,0 +1,38 @@
+% architecture diagram of the paper, built standalone so classes without TikZ support can include it
+\documentclass[border=2pt]{standalone}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\begin{document}
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=1pt, minimum height=0.72cm, align=center, font=\scriptsize, fill=white, inner sep=3pt},
+  key/.style={draw, rounded corners=1pt, minimum height=0.72cm, align=center, font=\scriptsize, fill=gray!16, line width=0.8pt, inner sep=3pt},
+  arr/.style={-{Stealth[length=1.8mm]}, thin}
+]
+\node[box] (img) at (0,0) {Camera frame\\$1232\times1232$};
+\node[key] (cond) at (2.9,1.6) {Condition encoder\\weather / time-of-day};
+\node[box, minimum width=2.4cm] (vit) at (2.9,0) {DINOv2-B ViT\\layers 3/6/9/12};
+\node[key] (film) at (5.5,0) {FiLM\\per level};
+\node[box] (fpn) at (7.6,0) {Simple feature\\pyramid (4 levels)};
+\node[box, minimum width=2.6cm] (det) at (10.6,2.05) {RetinaNet\\detection head};
+\node[key, minimum width=2.6cm] (ctx) at (10.6,0.95) {Detection-context\\encoder};
+\node[box, minimum width=2.6cm] (lane) at (10.6,-0.15) {Lane head\\mask + 8-d embedding};
+\node[box, minimum width=2.6cm] (driv) at (10.6,-1.35) {Drivable head\\3 classes};
+\node[box] (o1) at (13.6,2.05) {Boxes};
+\node[box] (o2) at (13.6,-0.15) {Lane lines\\(+ instances)};
+\node[box] (o3) at (13.6,-1.35) {Drivable area};
+\draw[arr] (img) -- (vit);
+\draw[arr] (img.north) |- (cond.west);
+\draw[arr] (vit) -- (film);
+\draw[arr] (cond.east) -| node[pos=0.25, above, font=\tiny] {embedding} (film.north);
+\draw[arr] (film) -- (fpn);
+\draw[arr] (fpn.east) -- ++(0.4,0) |- (det.west);
+\draw[arr] (fpn.east) -- ++(0.4,0) |- (lane.west);
+\draw[arr] (fpn.east) -- ++(0.4,0) |- (driv.west);
+\draw[arr] (det) -- node[right, font=\tiny] {decoded, no-grad} (ctx);
+\draw[arr] (ctx) -- (lane);
+\draw[arr] (det) -- (o1);
+\draw[arr] (lane) -- (o2);
+\draw[arr] (driv) -- (o3);
+\end{tikzpicture}
+\end{document}
