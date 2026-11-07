@@ -501,7 +501,7 @@ def build(template, out_docx):
     if r"\section*{Acknowledgment}" in tex:
         ack = tex[tex.index(r"\section*{Acknowledgment}") + len(r"\section*{Acknowledgment}"):tex.index(r"\begin{thebibliography}")]
         ack = re.sub(r"(?m)^%.*\n", "", ack).strip()
-    bio = re.search(r"\\begin\{IEEEbiographynophoto\}\{([^}]*)\}\n(?:%.*\n)?(.*?)\n\\end", tex, re.S)
+    bio = re.search(r"\\begin\{IEEEbiographynophoto\}\{([^}]*)\}\n(?:%[^\n]*\n)?(.*?)\n\\end", tex, re.S)
 
     head = doc[:doc.index("<w:body>") + len("<w:body>")]
     rest = doc[len(head):]
