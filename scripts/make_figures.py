@@ -19,6 +19,7 @@ from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
+matplotlib.rcParams["pdf.fonttype"] = 42   # TrueType, not Type 3: PaperPlaza/IEEE PDF checks reject Type 3 fonts
 import matplotlib.pyplot as plt
 import numpy as np
 
