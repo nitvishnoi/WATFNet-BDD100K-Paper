@@ -32,6 +32,13 @@ Camera-based driver assistance needs the surrounding vehicles, the drivable road
 Computer Vision for Transportation, Deep Learning for Visual Perception, Intelligent Transportation Systems, Adverse Weather, Multi-Task Perception
 \end{keywords}
 
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_arch.pdf}
+\caption{WATF-Net. A predicted weather and time-of-day embedding modulates each pyramid level of a DINOv2-base backbone (FiLM); the lane head also receives the model's own detections. Shaded blocks are the conditioning paths.}
+\label{fig:arch}
+\end{figure*}
+
 \section{Introduction}
 Driver-assistance and automated-driving systems need, from every camera frame, the positions of other vehicles, the drivable road surface and the lane markings, and they need them most in the conditions where perception is weakest: night, rain and snow. Running one network for all three tasks shares computation, and the BDD100K benchmark~\cite{bdd100k} has become the standard place to compare such multi-task models~\cite{yolop,hybridnets,yolopv2,twinlitenet,twinliteplus,ayolom,rmtppad}. Published systems use convolutional backbones designed for speed. Vision foundation models such as DINOv2~\cite{dinov2} learn general-purpose features that are strong on dense prediction, but how far they carry a full multi-task driving model, and what it takes to get there, has not been documented reproducibly.
 
@@ -49,16 +56,40 @@ We present WATF-Net (Weather-And-Time-of-day FiLM Network). Our contributions ar
 \textbf{Backbones, lanes and conditions.} DINOv2~\cite{dinov2} and DINOv3~\cite{dinov3} are self-supervised vision transformers (ViTs); ViTDet~\cite{vitdet} showed a plain ViT with a simple feature pyramid is a competitive detection backbone. LaneNet~\cite{lanenet} clusters lane pixels with a discriminative embedding~\cite{discloss}, while UFLD~\cite{ufld} and CLRNet~\cite{clrnet} predict a fixed number of lanes on CULane~\cite{culane} and TuSimple. Feature-wise linear modulation (FiLM)~\cite{film} conditions a network on side information; DAWN~\cite{dawn} provides fog, rain and snow images with vehicle boxes.
 
 \section{Method}
-\textbf{Architecture.} Fig.~\ref{fig:arch} summarizes WATF-Net. A small convolutional \emph{condition encoder} predicts BDD100K's weather (7 classes) and time-of-day (4 classes) labels and a 64-dimensional embedding $e$. A DINOv2-base ViT (86M parameters) yields hidden states at layers 3, 6, 9 and 12, each modulated by FiLM, $f \leftarrow f\odot(1+\gamma(e)) + \beta(e)$ with zero-initialized linear $\gamma,\beta$, and projected into a four-level, 256-channel ViTDet-style pyramid shared by three heads. \emph{Detection} is a RetinaNet head~\cite{retinanet} (focal loss, six anchors per location). \emph{Lanes} use a binary segmentation head (cross-entropy and Dice) on the finest level, plus an 8-dimensional embedding trained with a discriminative loss~\cite{discloss} and clustered by mean-shift to separate instances. A \emph{detection-context} encoder feeds the lane head the model's own decoded detections (no gradient), since vehicles are a cue to lane geometry under occlusion. \emph{Drivable area} is a three-class head. The network has 99.3M parameters.
+\textbf{Architecture.} Fig.~\ref{fig:arch} summarizes WATF-Net. A small convolutional \emph{condition encoder} predicts BDD100K's weather (7 classes) and time-of-day (4 classes) labels and a 64-dimensional embedding $e$. A DINOv2-base ViT (86M parameters, 14-pixel patches) yields hidden states at layers 3, 6, 9 and 12, each modulated by FiLM, $f \leftarrow f\odot(1+\gamma(e)) + \beta(e)$ with zero-initialized linear $\gamma,\beta$, and projected into a four-level, 256-channel ViTDet-style pyramid shared by three heads. \emph{Detection} is a RetinaNet head~\cite{retinanet} over the four levels: focal loss, L1 box regression and IoU matching (0.5 positive, 0.4 negative), with six anchors per location (sizes 16--192 pixels, aspect ratios 0.5, 1 and 2) over BDD100K's ten object classes. \emph{Lanes} use a binary segmentation head (cross-entropy and Dice) on the finest level, plus an 8-dimensional per-pixel embedding trained with a discriminative loss~\cite{discloss} ($\delta_v{=}0.5$, $\delta_d{=}1.5$) and clustered by mean-shift to separate instances. A \emph{detection-context} encoder feeds the lane head the model's own decoded detections, computed without gradient and rasterized into a confidence-weighted occupancy map encoded into 16 channels, since vehicles are a cue to lane geometry where markings are occluded. \emph{Drivable area} is a three-class head. The network has 99.3M parameters.
 
-\begin{figure*}[t]
+\textbf{Training.} The loss sums the task losses (detection $\times2$, drivable $\times1.5$ in the final stages). We use AdamW (weight decay 0.01) with the backbone at $0.1\times$ the head learning rate and the detection-context and embedding branches at $3\times$. Drivable ground truth comes from BDD100K's official maps, not rasterized polygons (Section~\ref{sec:moved}). The input resolution grows in stages from 518 to 1120 pixels, each initialized from the previous stage's checkpoint (Table~\ref{tab:lineage}); after each increase only the drivable head is retrained for one epoch with everything else frozen, which recovers drivable accuracy lost as shared features move toward detection. The 1120-pixel stage uses bfloat16 autocast, gradient checkpointing in the ViT and a per-step warm-up. Head-only stages follow. The lane head is retrained on lane masks drawn 7 pixels wide at 1120 pixels (about 8 at $1280\times720$, the training width of this model family) with a focal-Tversky term weighted toward missed lane pixels ($\alpha{=}0.3$, $\beta{=}0.7$). The detection head is then retrained at 1232 pixels, and finally for two single epochs (learning rate $5\!\times\!10^{-5}$, then $2.5\!\times\!10^{-5}$) with bus, truck and train relabelled as car: the benchmark scores one merged vehicle class, while the ten-class head split each vehicle's confidence across four classes. The merge added 0.2 mAP@0.5 and left the other outputs unchanged. The full chain took about 83 GPU hours on one 16\,GB laptop GPU; every stage and command will be released with the code.
+
+\begin{table}[t]
+\caption{Training lineage. Each stage resumes from the previous stage's selected checkpoint.}
+\label{tab:lineage}
 \centering
-\includegraphics[width=\textwidth]{figures/fig_arch.pdf}
-\caption{WATF-Net. A predicted weather and time-of-day embedding modulates each pyramid level of a DINOv2-base backbone (FiLM); the lane head also receives the model's own detections. Shaded blocks are the conditioning paths.}
-\label{fig:arch}
-\end{figure*}
-
-\textbf{Training.} The loss sums the task losses (detection $\times2$, drivable $\times1.5$), with AdamW and the backbone at $0.1\times$ the head learning rate. Drivable ground truth comes from BDD100K's official maps, not rasterized polygons. The input resolution grows in stages from 518 to 1120 pixels, each initialized from the previous one; after each increase only the drivable head is retrained for one epoch, which recovers drivable accuracy lost as shared features move toward detection. Head-only stages follow: the lane head on 7-pixel lane masks with a focal-Tversky term, then the detection head at 1232 pixels with bus, truck and train merged into the car class that the benchmark scores (+0.2 mAP@0.5). The full chain took about 83 GPU hours on one 16\,GB laptop GPU; every stage and command will be released with the code.
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}llrrl@{}}
+\toprule
+Stage & Change & Input & Ep. & Kept \\
+\midrule
+{\ttfamily\scriptsize dinov2b-base} & pretrained DINOv2-B, new heads & 518 & 8 & best \\
+{\ttfamily\scriptsize dinov2b-cont} & continued training & 518 & 8 & best \\
+{\ttfamily\scriptsize lane-embed} & + lane instance embedding & 518 & 8 & best \\
+{\ttfamily\scriptsize detctx} & + detection context & 518 & 8 & best \\
+{\ttfamily\scriptsize res-672} & resolution & 672 & 6 & best \\
+{\ttfamily\scriptsize res-784} & resolution, det $\times2$, driv.\ $\times1.5$ & 784 & 5 & ep.\,1 \\
+{\ttfamily\scriptsize res-896} & resolution & 896 & 4 & ep.\,1 \\
+{\ttfamily\scriptsize drivmap-896} & drivable head, official maps & 896 & 2 & ep.\,1 \\
+{\ttfamily\scriptsize full-896} & full model, official maps & 896 & 2 & ep.\,1 \\
+{\ttfamily\scriptsize res-1008} & resolution & 1008 & 1 & ep.\,1 \\
+{\ttfamily\scriptsize driv-1008} & drivable head only & 1008 & 1 & ep.\,1 \\
+{\ttfamily\scriptsize res-1120} & resolution, bf16, warm-up & 1120 & 1 & ep.\,1 \\
+{\ttfamily\scriptsize driv-1120} & drivable head only & 1120 & 1 & ep.\,1 \\
+{\ttfamily\scriptsize lane-7px} & lane head, 7\,px lanes, Tversky & 1120 & 2 & ep.\,2 \\
+{\ttfamily\scriptsize det-1232} & detection head only & 1232 & 2 & ep.\,1 \\
+{\ttfamily\scriptsize veh-1232-e1} & det.\ head, merged vehicle class & 1232 & 1 & ep.\,1 \\
+{\ttfamily\scriptsize veh-1232} & same, lr halved (\textbf{final}) & 1232 & 1 & ep.\,1 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Experimental Setup}
 We train on the 70{,}000 BDD100K training images plus the 1{,}027 DAWN images (detection only) and report on the full 10{,}000-image validation set, as test labels are not public. Checkpoints, the non-maximum suppression (NMS) threshold (0.45) and lane operating points were selected on subsets of the validation set, a source of optimism we disclose.
@@ -145,6 +176,7 @@ Condition & Images & mAP50 & Recall & Driv. & Lane IoU & Driv.\,3c \\
 \end{figure*}
 
 \subsection{What moved the numbers}
+\label{sec:moved}
 \textbf{Labels.} Rasterizing BDD100K's drivable polygons with B\'ezier control points as corners gives masks that agree with the official maps at only 0.950 IoU. Retraining only the drivable head on the official maps raised drivable mIoU from 91.3 to 92.7 on 2{,}000 validation images, more than two head-architecture changes we tried, which both reduced it. \textbf{Resolution} was the strongest lever for detection (Fig.~\ref{fig:resolution}): mAP@0.5 rose from 78.9 at 672 pixels to 84.2 at 1120 and 84.6 with the 1232-pixel head; a further step to 1344 lowered it. Lane IoU peaked at 896 pixels, and drivable mIoU rose mainly with the switch to official maps. \textbf{What did not help} (Table~\ref{tab:negative}): DINOv3 backbones~\cite{dinov3} within a feasible budget, a generalized-IoU box loss, ATSS assignment, loss re-weighting and longer training (at most +0.2 mAP@0.5, at a cost of up to 0.7 lane IoU). \textbf{fp16 overflow.} Large-backbone runs showed 104 to 258 non-finite batches per epoch against about 11 for base models, concentrated in the lane and embedding losses. On identical data, fp16 and bfloat16 gave 22 against 1 skipped batches at equal speed, and with bfloat16 the large backbone trained stably. Instability attributed to model size can be a numerical-format problem.
 
 \begin{figure*}[t]
@@ -181,6 +213,8 @@ Two more epochs at 1120 + drivable head & 84.4 & 93.1 & 38.2 \\
 
 \subsection{Inference speed}
 Table~\ref{tab:speed} reports batch-1 latency on the training GPU. In fp16 the network runs at 10.9 frames per second (FPS) at 1232 pixels and 39.8 FPS at 672; detection decoding and NMS add under 1\,ms. The binary lane mask runs at network speed. Separating lane \emph{instances} by mean-shift on the CPU takes 195--300\,ms and caps end-to-end throughput at 3--5 FPS; it is needed only when instances are required.
+
+\textbf{Toward deployment.} Two paths follow from these measurements. First, resolution trades accuracy for speed: the same network runs at 22.9 FPS at 896 pixels, the stage at which the lineage reached 83.3 mAP@0.5 and its highest lane IoU (Fig.~\ref{fig:resolution}), and at 39.8 FPS at 672 pixels. Second, the instance step can leave the CPU: a GPU mean-shift or a parametric, row-anchor lane output~\cite{ufld} would remove the 195--300\,ms bottleneck, so that all three tasks run at network speed. Distillation into a smaller backbone is the remaining step toward embedded automotive hardware.
 
 \begin{table}[t]
 \caption{Latency at batch 1, RTX 4090 Laptop GPU (fp16 network; lane clustering on CPU).}
