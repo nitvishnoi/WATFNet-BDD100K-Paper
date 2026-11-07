@@ -45,7 +45,7 @@ This paper reports such a model, WATF-Net (Weather-And-Time-of-day FiLM Network)
 \item \textbf{A documented development path,} with every training stage, its command and its cost, and a record of negative results (DINOv3 backbones, generalized-IoU (GIoU) loss, adaptive training sample selection (ATSS), loss re-weighting, longer training). It includes a diagnosis that half-precision floating-point (fp16) overflow, not model capacity, destabilized larger vision-transformer (ViT) backbones.
 \item \textbf{Robustness and deployment measurements:} results per BDD100K weather and time-of-day condition, inference latency at four resolutions, and zero-shot results on the official CULane and TuSimple benchmarks that expose the limits of the current lane formulation.
 \end{itemize}
-We release the code, the checkpoint, the evaluation outputs and a notebook that reproduces every number and figure in this paper.
+We release the code, the checkpoint, the evaluation outputs and a notebook that reproduces every number and figure in this paper at {\bfseries\urlstyle{same}\url{https://github.com/nitvishnoi/WATFNet-BDD100K-Paper}}.
 
 \section{Related Work}
 \textbf{Multi-task driving perception.} YOLOP~\cite{yolop} introduced a shared encoder with three decoders for vehicle detection, drivable area and lane lines on BDD100K, and fixed the evaluation protocol most later work follows. HybridNets~\cite{hybridnets} added a BiFPN neck and anchor refinement. YOLOPv2~\cite{yolopv2} strengthened the backbone and training recipe. TwinLiteNet~\cite{twinlitenet} and TwinLiteNet+~\cite{twinliteplus} target efficiency for the two segmentation tasks. A-YOLOM~\cite{ayolom} uses an adaptive, generic multi-task design. RMT-PPAD~\cite{rmtppad} and UMT-Net~\cite{umtnet} report the strongest recent detection and drivable-area numbers, respectively. All of these use convolutional or hybrid backbones designed for real-time inference.
@@ -314,7 +314,7 @@ A single model across benchmarks needs a lane output that matches each dataset's
 WATF-Net shows that a DINOv2-based multi-task network can set a new lane-line IoU on BDD100K under both lane protocols in use, while matching or exceeding most published detection and drivable-area results, trained on a single laptop GPU. The most effective changes were not architectural: correct drivable-area labels, lane labels as wide as the ground truth they are scored against, input resolution, head-only re-alignment after each resolution step, and the right numerical format. We release the model and every artifact needed to reproduce these results, including the negative ones, so that later work can start from measured ground rather than from assumptions.
 
 \section*{Reproducibility}
-Code, the released checkpoint, raw evaluation outputs (JSON) and a notebook regenerating every table and figure are available at \url{https://github.com/nitvishnoi/WATFNet-BDD100K-Paper}.
+Code, the released checkpoint, raw evaluation outputs (JSON) and a notebook regenerating every table and figure are available at {\bfseries\urlstyle{same}\url{https://github.com/nitvishnoi/WATFNet-BDD100K-Paper}}.
 
 
 \begin{thebibliography}{00}
