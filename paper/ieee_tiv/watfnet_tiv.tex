@@ -32,7 +32,7 @@ Adverse weather, autonomous driving, multi-task perception, vision foundation mo
 
 \section{Introduction}
 \label{sec:introduction}
-\IEEEPARstart{C}{amera-based} driver-assistance and automated-driving systems need, from every frame, the positions of other vehicles, the drivable road surface and the lane markings. Running one network for all three tasks shares computation and lets the tasks inform one another, and the BDD100K benchmark~\cite{bdd100k} has become the standard place to compare such multi-task models~\cite{yolop,hybridnets,yolopv2,twinlitenet,twinliteplus,ayolom,rmtppad}. Published systems have been built mostly on convolutional backbones designed for speed. Vision foundation models such as DINOv2~\cite{dinov2} learn general-purpose features from very large image collections and are strong on dense prediction, but how far they carry a full multi-task driving model, and what it takes to get them there, has not been documented in a reproducible way.
+\IEEEPARstart{C}{amera-based} driver-assistance and automated-driving systems~\cite{adassdv} need, from every frame, the positions of other vehicles, the drivable road surface and the lane markings. Running one network for all three tasks shares computation and lets the tasks inform one another, and the BDD100K benchmark~\cite{bdd100k} has become the standard place to compare such multi-task models~\cite{yolop,hybridnets,yolopv2,twinlitenet,twinliteplus,ayolom,rmtppad}. Published systems have been built mostly on convolutional backbones designed for speed. Vision foundation models such as DINOv2~\cite{dinov2} learn general-purpose features from very large image collections and are strong on dense prediction, but how far they carry a full multi-task driving model, and what it takes to get them there, has not been documented in a reproducible way.
 
 This model matters because it addresses the central perception challenge of understanding a road scene from a single camera frame: detecting vehicles, estimating the drivable surface, and identifying lane markings in one unified system. It is also weather-aware and time-of-day-aware, using a learned conditioning signal to improve robustness in adverse driving conditions where standard perception systems often fail. By combining a strong DINOv2 backbone with a multi-task prediction head, the method leverages general-purpose visual features for dense road-scene understanding while keeping the entire pipeline compact enough for practical deployment. Its publicly released code, checkpoint, evaluation outputs, and reproduction notebook make it a useful benchmark and reproducible baseline for future work in multi-task driving perception.
 
@@ -52,9 +52,9 @@ We release the code, the checkpoint, the evaluation outputs and a notebook that 
 
 \textbf{Foundation-model backbones.} DINOv2~\cite{dinov2} and its successor DINOv3~\cite{dinov3} are self-supervised vision transformers with strong frozen and fine-tuned dense features. ViTDet~\cite{vitdet} showed that a plain ViT with a simple feature pyramid is a competitive detection backbone. We follow that design.
 
-\textbf{Lane detection.} LaneNet~\cite{lanenet} clusters lane pixels with a discriminative embedding~\cite{discloss}. Row-anchor and curve-based methods such as UFLD~\cite{ufld} and CLRNet~\cite{clrnet} dominate CULane~\cite{culane} and TuSimple, and predict a small fixed number of lanes per image.
+\textbf{Lane detection.} LaneNet~\cite{lanenet} clusters lane pixels with a discriminative embedding~\cite{discloss}. Row-anchor and curve-based methods such as UFLD~\cite{ufld} and CLRNet~\cite{clrnet} dominate CULane~\cite{culane} and TuSimple, and predict a small fixed number of lanes per image. A recent survey traces lane detection from classical heuristics to vision foundation models~\cite{lanesurvey}.
 
-\textbf{Adverse conditions.} Feature-wise linear modulation (FiLM)~\cite{film} conditions a network on side information. We use it to condition on a predicted weather and time-of-day embedding. DAWN~\cite{dawn} provides real fog, rain, snow and sandstorm images with vehicle boxes.
+\textbf{Adverse conditions.} Feature-wise linear modulation (FiLM)~\cite{film} conditions a network on side information. We use it to condition on a predicted weather and time-of-day embedding. DAWN~\cite{dawn} provides real fog, rain, snow and sandstorm images with vehicle boxes. Upstream of the network, system-level sensor, image-signal-processor and software calibration improves image quality in low light and uneven illumination~\cite{saecalib}.
 
 \section{Method}
 \subsection{Architecture}
@@ -318,6 +318,7 @@ Code, the released checkpoint, raw evaluation outputs (JSON) and a notebook rege
 
 
 \begin{thebibliography}{00}
+\bibitem{adassdv} N. Vishnoi, R. K. K. Indrakanti, and K. V. S. R. P. Varma, ``AI-driven ADAS in software-defined vehicles: Architectures, safety assurance, and lifecycle challenges,'' \emph{Int. J. Emerg. Res. Eng. Technol.}, pp.~98--111, 2026.
 \bibitem{bdd100k} F. Yu \emph{et al.}, ``BDD100K: A diverse driving dataset for heterogeneous multitask learning,'' in \emph{Proc. IEEE/CVF Conf. Comput. Vis. Pattern Recognit. (CVPR)}, Jun. 2020, pp.~2633--2642, doi: 10.1109/CVPR42600.2020.00271.
 \bibitem{yolop} D. Wu \emph{et al.}, ``YOLOP: You only look once for panoptic driving perception,'' \emph{Mach. Intell. Res.}, vol.~19, no.~6, pp.~550--562, Dec. 2022, doi: 10.1007/s11633-022-1339-y.
 \bibitem{hybridnets} D. Vu, B. Ngo, and H. Phan, ``HybridNets: End-to-end perception network,'' \emph{arXiv:2203.09035}, 2022.
@@ -326,19 +327,21 @@ Code, the released checkpoint, raw evaluation outputs (JSON) and a notebook rege
 \bibitem{twinliteplus} Q.-H. Che \emph{et al.}, ``TwinLiteNet+: An enhanced multi-task segmentation model for autonomous driving,'' \emph{Comput. Electr. Eng.}, vol.~128, Dec. 2025, Art. no.~110694, doi: 10.1016/j.compeleceng.2025.110694.
 \bibitem{ayolom} J. Wang, Q. M. J. Wu, and N. Zhang, ``You only look at once for real-time and generic multi-task,'' \emph{IEEE Trans. Veh. Technol.}, vol.~73, no.~9, pp.~12625--12637, Sep. 2024, doi: 10.1109/TVT.2024.3394350.
 \bibitem{rmtppad} J. Wang, Q. M. J. Wu, N. Zhang, and K. Suto, ``RMT-PPAD: Real-time multi-task learning for panoptic perception in autonomous driving,'' \emph{IEEE Trans. Mobile Comput.}, early access, 2026, doi: 10.1109/TMC.2026.3725133.
-\bibitem{umtnet} S. Chen, L. Zheng, L. Huang, J. Bai, X. Zhu, and Z. Ma, ``UMT-Net: A uniform multi-task network with adaptive task weighting,'' \emph{IEEE Trans. Intell. Veh.}, vol.~9, no.~1, pp.~2304--2317, Jan. 2024, doi: 10.1109/TIV.2023.3319546.
-\bibitem{mtlsurvey} J. Wang, F. Pourpanah, Q. M. J. Wu, and N. Zhang, ``A survey on deep multi-task learning in connected autonomous vehicles,'' \emph{IEEE Commun. Surveys Tuts.}, vol.~28, pp.~6415--6446, 2026, doi: 10.1109/COMST.2026.3699223.
 \bibitem{dinov2} M. Oquab \emph{et al.}, ``DINOv2: Learning robust visual features without supervision,'' \emph{Trans. Mach. Learn. Res.}, 2024.
+\bibitem{umtnet} S. Chen, L. Zheng, L. Huang, J. Bai, X. Zhu, and Z. Ma, ``UMT-Net: A uniform multi-task network with adaptive task weighting,'' \emph{IEEE Trans. Intell. Veh.}, vol.~9, no.~1, pp.~2304--2317, Jan. 2024, doi: 10.1109/TIV.2023.3319546.
 \bibitem{dinov3} O. Sim\'eoni \emph{et al.}, ``DINOv3,'' \emph{arXiv:2508.10104}, 2025.
 \bibitem{vitdet} Y. Li, H. Mao, R. Girshick, and K. He, ``Exploring plain vision transformer backbones for object detection,'' in \emph{Proc. Eur. Conf. Comput. Vis. (ECCV)}, 2022, pp.~280--296, doi: 10.1007/978-3-031-20077-9\_17.
-\bibitem{retinanet} T.-Y. Lin, P. Goyal, R. Girshick, K. He, and P. Doll\'ar, ``Focal loss for dense object detection,'' in \emph{Proc. IEEE Int. Conf. Comput. Vis. (ICCV)}, Oct. 2017, pp.~2999--3007, doi: 10.1109/ICCV.2017.324.
 \bibitem{lanenet} D. Neven, B. De Brabandere, S. Georgoulis, M. Proesmans, and L. Van Gool, ``Towards end-to-end lane detection: An instance segmentation approach,'' in \emph{Proc. IEEE Intell. Vehicles Symp. (IV)}, Jun. 2018, pp.~286--291, doi: 10.1109/IVS.2018.8500547.
 \bibitem{discloss} B. De Brabandere, D. Neven, and L. Van Gool, ``Semantic instance segmentation with a discriminative loss function,'' \emph{arXiv:1708.02551}, 2017.
 \bibitem{ufld} Z. Qin, H. Wang, and X. Li, ``Ultra fast structure-aware deep lane detection,'' in \emph{Proc. Eur. Conf. Comput. Vis. (ECCV)}, 2020, pp.~276--291, doi: 10.1007/978-3-030-58586-0\_17.
 \bibitem{clrnet} T. Zheng \emph{et al.}, ``CLRNet: Cross layer refinement network for lane detection,'' in \emph{Proc. IEEE/CVF Conf. Comput. Vis. Pattern Recognit. (CVPR)}, Jun. 2022, pp.~888--897, doi: 10.1109/CVPR52688.2022.00097.
 \bibitem{culane} X. Pan, J. Shi, P. Luo, X. Wang, and X. Tang, ``Spatial as deep: Spatial CNN for traffic scene understanding,'' in \emph{Proc. AAAI Conf. Artif. Intell.}, vol.~32, no.~1, 2018, doi: 10.1609/aaai.v32i1.12301.
+\bibitem{lanesurvey} N. Vishnoi, ``A five-era taxonomy and benchmark framework for lane detection: From classical heuristics to vision foundation models in autonomous driving,'' \emph{Int. J. Artif. Intell. Appl.}, vol.~17, no.~2, pp.~95--108, 2026.
 \bibitem{film} E. Perez, F. Strub, H. de Vries, V. Dumoulin, and A. Courville, ``FiLM: Visual reasoning with a general conditioning layer,'' in \emph{Proc. AAAI Conf. Artif. Intell.}, vol.~32, no.~1, 2018, doi: 10.1609/aaai.v32i1.11671.
 \bibitem{dawn} M. A. Kenk and M. Hassaballah, ``DAWN: Vehicle detection in adverse weather nature dataset,'' \emph{arXiv:2008.05402}, 2020.
+\bibitem{saecalib} R. K. K. Indrakanti, N. Vishnoi, and V. Kamadi, ``A system-level calibration framework for embedded vision: Integration of sensor, firmware, and software enhancements,'' SAE Tech. Paper \mbox{2026-01-0013}, 2026.
+\bibitem{retinanet} T.-Y. Lin, P. Goyal, R. Girshick, K. He, and P. Doll\'ar, ``Focal loss for dense object detection,'' in \emph{Proc. IEEE Int. Conf. Comput. Vis. (ICCV)}, Oct. 2017, pp.~2999--3007, doi: 10.1109/ICCV.2017.324.
+\bibitem{mtlsurvey} J. Wang, F. Pourpanah, Q. M. J. Wu, and N. Zhang, ``A survey on deep multi-task learning in connected autonomous vehicles,'' \emph{IEEE Commun. Surveys Tuts.}, vol.~28, pp.~6415--6446, 2026, doi: 10.1109/COMST.2026.3699223.
 \end{thebibliography}
 
 \begin{IEEEbiographynophoto}{Nitin Vishnoi}
