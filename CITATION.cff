@@ -5,7 +5,7 @@ authors:
   - family-names: Vishnoi
     given-names: Nitin
     affiliation: Independent Researcher
-version: 1.2.0
-date-released: 2026-10-28
+version: 1.2.1
+date-released: 2026-11-07
 license: MIT
 repository-code: "https://github.com/nitvishnoi/WATFNet-BDD100K-Paper"
