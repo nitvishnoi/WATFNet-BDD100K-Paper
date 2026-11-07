@@ -1,0 +1,103 @@
+\relax 
+\citation{bdd100k}
+\citation{yolop,hybridnets,yolopv2,twinlitenet,twinliteplus,ayolom,rmtppad}
+\citation{dinov2}
+\citation{twinliteplus}
+\citation{yolopv2}
+\@writefile{toc}{\contentsline {section}{\numberline {I}Introduction}{1}{}\protected@file@percent }
+\newlabel{sec:introduction}{{I}{1}{}{}{}}
+\citation{yolop}
+\citation{hybridnets}
+\citation{yolopv2}
+\citation{twinlitenet}
+\citation{twinliteplus}
+\citation{ayolom}
+\citation{rmtppad}
+\citation{umtnet}
+\citation{dinov2}
+\citation{dinov3}
+\citation{vitdet}
+\citation{lanenet}
+\citation{discloss}
+\citation{ufld}
+\citation{clrnet}
+\citation{culane}
+\citation{film}
+\citation{dawn}
+\citation{retinanet}
+\citation{discloss}
+\@writefile{toc}{\contentsline {section}{\numberline {II}Related Work}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {III}Method}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-A}}Architecture}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-B}}Training}{2}{}\protected@file@percent }
+\citation{yolop}
+\citation{rmtppad}
+\citation{bdd100k}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces WATF-Net. One DINOv2-base backbone, modulated per pyramid level by a predicted weather and time-of-day embedding (FiLM), feeds three task heads. The lane head also receives the model's own detections (decoded without gradient and rasterized) through a small detection-context encoder. Shaded blocks are the conditioning paths.}}{3}{}\protected@file@percent }
+\newlabel{fig:arch}{{1}{3}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {IV}Experimental Setup}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-A}}Data}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-B}}Protocol}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-C}}Training lineage and compute}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {V}Results}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-A}}Comparison with published methods}{3}{}\protected@file@percent }
+\citation{mtlsurvey}
+\citation{rmtppad}
+\citation{dinov3}
+\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces Training lineage of the released model. Each stage resumes from the previous stage's selected checkpoint.}}{4}{}\protected@file@percent }
+\newlabel{tab:lineage}{{I}{4}{}{}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces BDD100K validation, YOLOP-family protocol. Published numbers are self-reported; ``N/A'' means not reported under this protocol. UMT-Net's row is taken from the survey of~\cite  {mtlsurvey}, whose YOLOP row matches YOLOP's own paper. RMT-PPAD's lane metrics use wider test lanes and are in Table~\ref {tab:rmtppad}. Recall is the maximum along the precision-recall curve, as in YOLOP's code. WATF-Net's lane metrics are given at two binarization operating points (see text).}}{4}{}\protected@file@percent }
+\newlabel{tab:main}{{II}{4}{}{}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces BDD100K validation, RMT-PPAD protocol: test lanes dilated to the training width. All rows except ours are from RMT-PPAD~\cite  {rmtppad}, which re-ran each model. Ours: lane threshold 0.125, prediction dilated by 1 pixel.}}{4}{}\protected@file@percent }
+\newlabel{tab:rmtppad}{{III}{4}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-B}}What moved the numbers}{4}{}\protected@file@percent }
+\newlabel{sec:labels}{{\mbox  {V-B}}{4}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-C}}What did not}{4}{}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Rank (\#1 = best) and value of every model on every metric under the two lane protocols in use; darker is a better rank, -- = not reported. Both WATF-Net rows are the same released checkpoint, \texttt  {veh-1232} (\texttt  {watfnet\_veh-1232.pth}, release v1.2, SHA-256 \texttt  {5988e7e8\ldots  }, \url {https://github.com/nitvishnoi/WATFNet-BDD100K-Paper/releases/tag/v1.2}), on the full 10{,}000-image validation set; only the lane ground truth and lane threshold differ. (a)~RMT-PPAD's protocol: 2\,px test lanes dilated ($7{\times }7$) to ${\sim }8$\,px, WATF-Net lane threshold 0.125 with the prediction dilated 1\,px. Other rows are RMT-PPAD's re-evaluation (Table~\ref {tab:rmtppad}), not each paper's own numbers. $\dagger $:~not re-evaluated by RMT-PPAD; their own detection and drivable numbers share this protocol and are ranked, their 2\,px lane numbers do not and are left out. (b)~YOLOP-family protocol: 2\,px test lanes, WATF-Net lane threshold 0.5. Other rows are each paper's own published numbers (Table~\ref {tab:main}). Ranks are on the reported precision and ties share a rank; rows are in source-table order. Both panels are reproduced by \texttt  {scripts/reproduce\_ranking.sh}.}}{5}{}\protected@file@percent }
+\newlabel{fig:ranking}{{2}{5}{}{}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces Interventions that did not beat \texttt  {driv-1120} (val[:2000]).}}{5}{}\protected@file@percent }
+\newlabel{tab:negative}{{IV}{5}{}{}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-D}}Weather and time of day}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-E}}Inference speed}{5}{}\protected@file@percent }
+\citation{mtlsurvey}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces WATF-Net (blue) against published BDD100K multi-task models (gray), per metric. Each panel shows only the methods that report that metric under the YOLOP-family protocol.}}{6}{}\protected@file@percent }
+\newlabel{fig:comparison}{{3}{6}{}{}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Full-validation metrics of the selected checkpoint at each input resolution of the lineage. Detection used NMS 0.6 before the 896 stage, 0.5 from it and 0.45 at 1232, where only the detection head was retrained. Drivable ground truth switched from rasterized polygons to the official maps at 896.}}{6}{}\protected@file@percent }
+\newlabel{fig:resolution}{{4}{6}{}{}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Full BDD100K validation set by weather and time of day (``undefined'' omitted). Driv.\,3c = BDD100K three-class mean IoU.}}{6}{}\protected@file@percent }
+\newlabel{tab:conditions}{{V}{6}{}{}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {VI}Limitations}{6}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {VI}{\ignorespaces Latency at batch 1, RTX 4090 Laptop GPU (fp16 network; clustering on CPU).}}{6}{}\protected@file@percent }
+\newlabel{tab:speed}{{VI}{6}{}{}{}}
+\citation{culane}
+\citation{clrnet}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Per-condition results on the full validation set. The dashed line marks the result on all 10{,}000 images.}}{7}{}\protected@file@percent }
+\newlabel{fig:conditions}{{5}{7}{}{}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces WATF-Net predictions on BDD100K validation images: drivable area (green: direct, blue: alternative), lane lines (yellow), detections (boxes, colored by class) and the model's own weather and time-of-day estimate (top left).}}{7}{}\protected@file@percent }
+\newlabel{fig:qualitative}{{6}{7}{}{}{}}
+\bibcite{bdd100k}{1}
+\bibcite{yolop}{2}
+\bibcite{hybridnets}{3}
+\bibcite{yolopv2}{4}
+\bibcite{twinlitenet}{5}
+\bibcite{twinliteplus}{6}
+\bibcite{ayolom}{7}
+\bibcite{rmtppad}{8}
+\bibcite{umtnet}{9}
+\bibcite{mtlsurvey}{10}
+\bibcite{dinov2}{11}
+\bibcite{dinov3}{12}
+\bibcite{vitdet}{13}
+\bibcite{retinanet}{14}
+\bibcite{lanenet}{15}
+\bibcite{discloss}{16}
+\bibcite{ufld}{17}
+\bibcite{clrnet}{18}
+\bibcite{culane}{19}
+\bibcite{film}{20}
+\bibcite{dawn}{21}
+\@writefile{toc}{\contentsline {section}{\numberline {VII}Conclusion}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{References}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{Biographies}{8}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{Nitin Vishnoi}{8}{}\protected@file@percent }
+\gdef \@abspage@last{8}
